@@ -23,6 +23,7 @@ SYSTEMS = [System(7, 1, 1, 7, 0.1), System(7, 7, 0, 0, 0.16)]
 
 
 def setup(system):
+    """Random params + one random walker with spinors -> (params, log_psi, r, xi, t)."""
     params, log_psi = make_correlated(system, n_terms=3)
     params = jax.tree_util.tree_map(lambda p: p + 0.3 * jax.random.normal(jax.random.PRNGKey(0), p.shape), params)
     N = system.n_particles

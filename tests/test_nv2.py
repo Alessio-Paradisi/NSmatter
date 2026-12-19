@@ -14,6 +14,7 @@ R = np.linspace(0.0, 25.0, 5001)
 
 @pytest.fixture(scope="module")
 def model_b():
+    # module scope: nv2_radial is slow
     return nv2.nv2_radial(R, "b")
 
 

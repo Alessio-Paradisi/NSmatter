@@ -26,7 +26,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 
 
 def done_points(path):
-    """(model, density, populations, three_body) already in the results file (full Hamiltonian only)."""
+    """(model, density, populations, three_body, wavefunction) already in the results file (full Hamiltonian only)."""
     points = set()
     if path.exists():
         for line in path.read_text().splitlines():

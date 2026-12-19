@@ -61,6 +61,9 @@ def make_correlated(system: System, n_terms: int = 3, cutoff: float = None, spin
     params = {"jastrow": (2, n_terms), "corr": (5, n_terms)}, or (7, n_terms) with
     spin_orbit=True (rows: s, t, st, tn, tnt[, ls, lst]); all zero at start
     (then Psi is exactly the Jastrow-Slater state).
+    log_psi takes labels or spinors and carries log_psi.pair_move = (prepare, move),
+    picked up by pair_operators.pair_targets and momentum.py.
+    NB linear 1 + sum U, not a symmetrized product: first order in the correlations.
     """
     L = system.box_length
     N = system.n_particles
@@ -212,7 +215,7 @@ def make_correlated(system: System, n_terms: int = 3, cutoff: float = None, spin
 
     # --- pair moves ----------------------------------------------------------------
     def prepare(params, r, s, t):
-        """Everything about the current configuration that pair moves reuse."""
+        """Everything about the current configuration that pair moves reuse. O(N^3), once per walker."""
         xi = as_spinors(s)
         M, plane = columns(r, xi, t)
         G = jnp.linalg.inv(M)

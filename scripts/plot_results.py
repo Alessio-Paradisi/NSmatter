@@ -34,7 +34,7 @@ from nsmatter.results import component, configs, load, select, structure  # noqa
 
 CLASS_STYLE = {"nn": ("nn", NEUTRON), "np": ("np", "#2ca02c"), "pp": ("pp", PROTON)}
 FIG = pathlib.Path("results/figures")
-FORMAT = ["pdf"]  # set from --format
+FORMAT = ["pdf"]  # set from --format (list: mutable without global)
 
 
 def pops_arg(p):
@@ -48,6 +48,7 @@ def pops_arg(p):
 # energy
 # =============================================================================
 def plot_energy(a):
+    """E, T, V vs rho; V by operator group; all channels at --density. -> figures/energy_*.pdf"""
     runs = load(a.results)
     fig, ax = plt.subplots(1, 3, figsize=(16, 4.8))
     colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
@@ -107,6 +108,7 @@ def free_gas_g_same_species(r, rho_species):
 
 
 def plot_pairs(a):
+    """g(r), C_sigma(r), C_tau(r) (np), one shade per density. -> figures/pairs_*.pdf"""
     runs = load(a.results)
     recs = [r for d in a.densities for r in select(runs, model=a.model, populations=a.populations, density=d, three_body=a.three_body,
                    wavefunction_kind=a.wavefunction)
@@ -153,6 +155,7 @@ def plot_pairs(a):
 # config
 # =============================================================================
 def plot_config(a):
+    """Snapshot of one walker (or GIF with --animate), from --npz or the latest matching run."""
     if a.npz:
         data = np.load(a.npz)
         title = pathlib.Path(a.npz).stem

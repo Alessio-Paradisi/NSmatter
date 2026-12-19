@@ -31,6 +31,7 @@ AFDMC_RHO_MAX = 0.32  # fm^-3: the AFDMC calculations go up to 2 rho0; beyond, t
 
 
 def afdmc_fit(model, three_body):
+    # local import: eos pulls in scipy
     """The published AFDMC fit as an eos.PowerFit (E, dE/drho, d2E/drho2), or None if not published."""
     from .eos import PowerFit
 
@@ -39,7 +40,7 @@ def afdmc_fit(model, three_body):
 
 
 def afdmc_energy(model, three_body, rho):
-    """AFDMC fit E/N(rho) (MeV) for NV2+3, or None if not published."""
+    """AFDMC fit E/N(rho) (MeV) for NV2+3, or None if not published. rho scalar or array; central values only."""
     fit = AFDMC_FITS.get((model, three_body))
     if fit is None:
         return None

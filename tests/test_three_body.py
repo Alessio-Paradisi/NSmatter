@@ -52,6 +52,7 @@ def setup():
 
 
 def brute_force(log_psi, params, r, xi, t, radial, cpl):
+    """3N energy per channel from the full 2^N x 2^N spin matrices -- no pair reduction, no images. Small N only."""
     sig = [[one_body(PAULI[a], k) for a in range(3)] for k in range(N)]
     rv = np.asarray(r)
     f = {}

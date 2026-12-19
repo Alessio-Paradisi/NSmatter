@@ -1,4 +1,7 @@
-"""nsmatter: variational Monte Carlo for nuclear and neutron-star matter."""
+"""nsmatter: variational Monte Carlo for nuclear and neutron-star matter.
+
+Import sets the JAX platform (CPU unless overridden) and x64 -- import it before any jax code.
+"""
 
 import os
 

@@ -23,6 +23,10 @@ from nsmatter.wavefunctions.slater import make_slater
 
 
 def random_state(system, seed, n_terms=3):
+    """Correlated Psi with random params (~0.3, so every term matters), random r and spinors.
+
+    -> (params, log_psi, r, xi, t)
+    """
     params, log_psi = make_correlated(system, n_terms=n_terms)
     k1, k2, k3, k4 = jax.random.split(jax.random.PRNGKey(seed), 4)
     params = {

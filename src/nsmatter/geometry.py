@@ -5,7 +5,7 @@ import numpy as np
 
 
 def wrap(r, L):
-    """Map positions back into [0, L)."""
+    """Map positions back into [0, L). r (..., 3) -> same shape."""
     return jnp.mod(r, L)
 
 
@@ -15,7 +15,10 @@ def minimum_image(d, L):
 
 
 def integer_vectors(n2_max: int) -> np.ndarray:
-    """All integer vectors n with |n|^2 <= n2_max, sorted by |n|^2 then lexicographically."""
+    """All integer vectors n with |n|^2 <= n2_max, sorted by |n|^2 then lexicographically.
+
+    Returns (M, 3) ints. Order must be deterministic: occupied_kvectors just takes the first rows.
+    """
     m = int(np.ceil(np.sqrt(n2_max)))
     grid = np.arange(-m, m + 1)
     n = np.array(np.meshgrid(grid, grid, grid, indexing="ij")).reshape(3, -1).T

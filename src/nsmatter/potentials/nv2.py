@@ -145,7 +145,10 @@ def regulator_long(r, R_L):
 
 
 def long_range(r, R_L):
-    """Regularized v_L^l(r) in MeV for r > 0 (fm). Keys: c, t, s, st, tn, tnt, sT, tnT."""
+    """Regularized v_L^l(r) in MeV for r > 0 (fm). Keys: c, t, s, st, tn, tnt, sT, tnT.
+
+    Internally r in MeV^-1 so the [P15] formulas go in as printed.
+    """
     r = np.asarray(r, dtype=float)
     rn = r / HBARC  # r in MeV^-1
     gA2, gA4, hA2, hA4 = G_A**2, G_A**4, H_A**2, H_A**4
@@ -273,6 +276,7 @@ def short_range(r, model):
     """v_S^l(r) in MeV (r in fm), channels c, t, s, st, tn, tnt, ls, lst, ls2, l2, l2s, T, tz, sT, tnT, lsT."""
     R_S = MODELS[model][1]
     L = LECS[model]
+    # lambdify gives a bare scalar for constant blocks -> broadcast; outer lambda dodges late binding of g
     f = {k: (lambda g: (lambda x: np.broadcast_to(g(x), np.shape(x)).astype(float)))(g)
          for k, g in _short_range_functions(R_S).items()}
     r = np.asarray(r, dtype=float)
@@ -309,7 +313,8 @@ def nv2_radial(r, model):
     """All radial functions v^l(r) of NV2 model `model` on the grid r (fm), in MeV.
 
     The long-range part is singular at r = 0 before regularization; at r = 0 it
-    is set by quadratic extrapolation from the next three grid points.
+    is set by quadratic extrapolation from the next three grid points (assumes a uniform grid).
+    Slow (quad_vec + sympy): build once, then tabulate (nv2_vmc.nv2_tables).
     """
     r = np.asarray(r, dtype=float)
     R_L = MODELS[model][0]

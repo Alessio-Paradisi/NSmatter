@@ -43,7 +43,7 @@ from .radial import image_vectors
 CHANNELS = ("3b_c1", "3b_c3", "3b_Delta", "3b_D", "3b_E")
 
 
-class _Range:
+class _Range:  # just enough for image_vectors (reads .r_max)
     def __init__(self, r_max):
         self.r_max = r_max
 
@@ -55,6 +55,7 @@ def make_three_body_pnm(system: System, radial, couplings, r_max):
             all zero beyond r_max.
     couplings: dict a_c1, a_c3, a_Delta (MeV, multiply the operators above), a_D (MeV^-2),
                a_E (MeV^-5), see potentials/nv3.py.
+    r_max (fm) sets the image sum. c3 and Delta share the operator X, only the coupling differs.
     """
     if system.p_up + system.p_down > 0:
         raise NotImplementedError("the three-nucleon force is implemented for pure neutron matter only")

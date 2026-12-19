@@ -11,6 +11,7 @@ from .hamiltonian.kinetic import kinetic_local_energy
 
 
 def make_local_energy(log_psi, potential_terms=()):
+    """E_L = T_L + sum of terms. Returns local_energy(params, r, s, t) -> complex, one walker (vmap outside)."""
     def local_energy(params, r, s, t):
         e = kinetic_local_energy(log_psi, params, r, s, t)
         for term in potential_terms:

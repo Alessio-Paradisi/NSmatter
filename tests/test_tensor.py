@@ -38,6 +38,7 @@ RADIAL = {**V4_PART, "tn": ((-20.0, 0.8),), "tnt": ((8.0, 1.0),)}
 
 
 def config(system, seed=0):
+    """Random positions + the system's labels -> (r, s, t)."""
     key = jax.random.PRNGKey(seed)
     r = jax.random.uniform(key, (system.n_particles, 3), maxval=system.box_length)
     return r, jnp.asarray(system.spins), jnp.asarray(system.isospins)

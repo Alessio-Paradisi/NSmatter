@@ -1,16 +1,18 @@
 """Complete report of the VMC neutron-matter results in one PDF.
 
-Pages:
-  1  overview        what was computed (models, densities, settings) and a table of all runs:
-                     E/N, kinetic, potential, three-body energy (per particle) and quality flags
-  2  EOS             E/N(rho) with fit, free gas and published benchmarks (Lovato et al. 2022);
-                     fit residuals; pressure P(rho); speed of sound c_s^2(rho)
-  3  decomposition   kinetic / potential vs rho, potential by operator group vs rho,
-                     every channel at the density closest to rho0, table at rho0
-  4  structure       g_nn(r) and <sigma.sigma>(r) at all densities, vs r and vs k_F r
-  5  neutron star    M(R) with bootstrap band, M(rho_c), Lambda(M), table of star properties
-  6  snapshots       3D walker configurations at the lowest density and near rho0
-  7+ quality         summary table and one page per run (see below)
+Pages (in this order):
+  overview        what was computed (models, densities, settings) and a table of all runs:
+                  E/N, kinetic, potential, three-body energy (per particle) and quality flags
+  EOS             E/N(rho) with fit, free gas and published benchmarks (Lovato et al. 2022);
+                  fit residuals; pressure P(rho); speed of sound c_s^2(rho)
+  decomposition   per NV2 model: kinetic / potential vs rho, potential by operator group vs rho,
+                  every channel at the density closest to rho0, table at rho0
+  channels        per NV2 model: every channel at lowest / ~rho0 / highest density
+  structure       g_nn(r) and <sigma.sigma>(r) at all densities, vs r and vs k_F r
+  neutron star    M(R) with bootstrap band, M(rho_c), Lambda(M), table of star properties
+  systematics     NV2+3 error budget (error_budget)
+  snapshots       3D walker configurations at the lowest density and near rho0
+  quality         summary table and one page per run (see below)
 Each "variant" is an NV2 model with or without an NV3 force (e.g. Ib, Ib+3-Ib*); all
 variants present in the results are compared on the same pages (pure neutron matter).
 
@@ -60,7 +62,7 @@ from nsmatter.stats import integrated_autocorrelation_time  # noqa: E402
 from nsmatter.tov import TabulatedEOS, mass_radius  # noqa: E402
 
 PNM = (7, 7, 0, 0)
-A4 = (11.7, 8.3)
+A4 = (11.7, 8.3)  # landscape, in
 RHO_TABLE_MAX = 2.0  # fm^-3, end of the EOS table for the stars
 R_MIN_PLOT = 0.15  # fm, pair-distribution bins below this are not plotted (too few pairs)
 MODEL_ORDER = {"Ia": 0, "Ib": 1, "IIa": 2, "IIb": 3}
@@ -71,7 +73,10 @@ CRUST = True  # SLy crust below CRUST_CORE_DENSITY under the neutron-matter core
 # data
 # =============================================================================
 class Variant:
-    """Runs of one NV2 model with or without an NV3 force, with fit and stars."""
+    """Runs of one NV2 model with or without an NV3 force, with fit and stars.
+
+    fit/star stay None with < 5 densities; boots = stars from the bootstrap refits.
+    """
 
     def __init__(self, runs, model, three_body, wf, fs_correct, n_boot, rng):
         self.model, self.three_body, self.wavefunction = model, three_body, wf
@@ -231,6 +236,7 @@ def page_eos(pdf, variants, colors):
 
 
 def thermodynamics_free_gas(rho):
+    # just E/N of the free neutron gas, despite the name
     from nsmatter.constants import HBAR2_2M
     kf = (3 * np.pi**2 * rho) ** (1 / 3)
     return 0.6 * HBAR2_2M * kf**2
@@ -415,7 +421,8 @@ def error_budget(variants):
       many-body  published AFDMC fit minus our VMC (the variational bias; one-sided: VMC is an upper bound)
     Combined over the models: central value = mean, interaction = half of the max-min range
     (the cutoff and fit dependence of the Norfolk family), the other systematics = largest
-    |shift| over the models (many-body: mean shift over the models with an AFDMC fit).
+    |shift| over the models (many-body too; signed if every model shifts the same way,
+    else +-). total = quadrature sum. Returns (rows per model, combined).
     """
     rows = []
     for v in variants:
@@ -632,7 +639,7 @@ def page_snapshots(pdf, variants):
 # quality of each run
 # =============================================================================
 def analyse(rec):
-    """Numbers and flags of one run."""
+    """Numbers and flags of one run. Returns (dict, configs npz or None)."""
     out = {"flags": []}
     h = np.asarray(rec.get("history", []), dtype=float)
     out["history"] = h

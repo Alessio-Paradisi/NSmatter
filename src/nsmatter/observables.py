@@ -33,7 +33,11 @@ CLASSES = ("nn", "np", "pp")
 
 
 def make_pair_observables(system: System, n_bins: int = 40):
-    """Per-walker function (log_psi, params, r, s, t) -> dict of counts, sigma, tau, each (3, n_bins)."""
+    """Per-walker function (log_psi, params, r, s, t) -> dict of counts, sigma, tau, each (3, n_bins).
+
+    Bins only up to L/2 (beyond that the min-image shell is incomplete).
+    Also attaches .bins (centres, fm) and .dr to the returned function.
+    """
     L = system.box_length
     dr = 0.5 * L / n_bins
     i, j = np.triu_indices(system.n_particles, k=1)
