@@ -19,7 +19,10 @@ import numpy as np
 
 
 def load(pattern):
-    """All records of the files matching pattern (a path or a glob), in file order."""
+    """All records of the files matching pattern (a path or a glob), in file order.
+
+    Each dict gets "_file" (its source), which configs() uses to find the npz.
+    """
     records = []
     for path in sorted(glob.glob(str(pattern))) or [pattern]:
         for line in pathlib.Path(path).read_text().splitlines():

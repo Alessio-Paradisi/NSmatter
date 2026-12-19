@@ -47,7 +47,10 @@ CD_CE = {
 
 
 def nv3_couplings(model):
-    """Coefficients of the operators in hamiltonian/three_body.py (MeV units), and (R_S, R_L) in fm."""
+    """Coefficients of the operators in hamiltonian/three_body.py (MeV units), and (R_S, R_L) in fm.
+
+    Star only changes (c_D, c_E); cutoffs from the matching NV2 model.
+    """
     cD, cE = CD_CE[model]
     R_L, R_S = MODELS[model_key(model.rstrip("*"))]
     f4 = F_PI_3N**4
@@ -62,7 +65,10 @@ def nv3_couplings(model):
 
 
 def nv3_radial(R_S, R_L, r_max):
-    """r (fm) -> dict Y, T, Z (dimensionless) and C (C_RS in MeV^3), zero beyond r_max."""
+    """r (fm) -> dict Y, T, Z (dimensionless) and C (C_RS in MeV^3), zero beyond r_max.
+
+    r = 0 blows up (1/x): caller masks self pairs. (hbar c)^3 takes C_RS fm^-3 -> MeV^3.
+    """
     a_L = R_L / 2
     m = M_PI / HBARC  # fm^-1
 

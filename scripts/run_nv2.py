@@ -102,6 +102,7 @@ def parse_args():
 
 
 def main():
+    """Optimize (SR), measure, append one JSON line to --out and save configs/<tag>.npz."""
     a = parse_args()
     set_pair_chunk(a.pair_chunk)
     if a.batch is None:  # spin-orbit correlations need about 1.8 GB per walker in flight
@@ -125,7 +126,7 @@ def main():
 
     # Local energy in chunks of --batch walkers (vmap inside a chunk, sequential
     # over chunks): the momentum operators are memory-hungry.
-    # The walkers are split over the devices (pmap), one chunk per core.
+    # The walkers are split over the devices (shard_map), one chunk per core.
     el_one = make_local_energy(log_psi, potentials)
     n_dev = jax.local_device_count()
     if a.walkers % n_dev:
@@ -156,7 +157,7 @@ def main():
         key, sub = jax.random.split(key)
         r, xi, acc_r, acc_s = metropolis_spin(log_prob, params, sub, r, xi, step, spin_step, L, a.steps_between)
         e = e_loc(params, r, xi, t).real
-        mean, err = float(e.mean()) / N, float(e.std()) / np.sqrt(a.walkers) / N
+        mean, err = float(e.mean()) / N, float(e.std()) / np.sqrt(a.walkers) / N  # naive err, ok for the undo test
         if not np.isfinite(mean):
             raise RuntimeError("energy is not finite: reduce --lr or increase --diag-shift")
         note = ""
@@ -211,6 +212,7 @@ def main():
         for k, v in row.items():
             series.setdefault(k, []).append(float(v.mean()) / N)
         series.setdefault("variance", []).append(float(total.var()) / N**2)
+        # sum_{i<j} sigma_i.sigma_j = 2 S^2 - 3N/2  (same for tau)
         series.setdefault("S2", []).append(float((np.asarray(obs["sigma_total"]).mean() + 1.5 * N) / 2))
         series.setdefault("T2", []).append(float((np.asarray(obs["tau_total"]).mean() + 1.5 * N) / 2))
         series.setdefault("acc_r", []).append(float(acc_r))

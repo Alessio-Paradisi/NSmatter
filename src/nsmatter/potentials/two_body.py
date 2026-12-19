@@ -21,7 +21,10 @@ from .nv2 import HBARC, M_N, M_P
 
 
 def channel_potential(v, L, S, J, T, MT):
-    """Central (scalar) and tensor-coefficient parts of v in one partial wave."""
+    """Central (scalar) and tensor-coefficient parts of v in one partial wave.
+
+    Caller multiplies the tensor part by the right <S12> (header table).
+    """
     ss = 2 * S * (S + 1) - 3
     tt = 2 * T * (T + 1) - 3
     ls = (J * (J + 1) - L * (L + 1) - S * (S + 1)) / 2
@@ -42,6 +45,7 @@ def deuteron(v, r, mu=None):
 
     Coupled 3S1-3D1 equations, finite differences on the grid (r[0] = 0 excluded,
     u = 0 at both ends), lowest eigenvalue of the symmetric matrix.
+    Returns (B > 0 in MeV, P_D). Shift-invert at -3 MeV; O(h^2).
     """
     mu = M_N * M_P / (M_N + M_P) if mu is None else mu
     k = HBARC**2 / (2 * mu)  # hbar^2 / 2 mu, MeV fm^2

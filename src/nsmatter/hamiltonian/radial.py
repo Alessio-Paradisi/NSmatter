@@ -39,7 +39,10 @@ class Gaussians:
 
 
 class Table:
-    """Cubic spline through (r_grid, values) on a uniform grid with r_grid[0] = 0; zero beyond."""
+    """Cubic spline through (r_grid, values) on a uniform grid with r_grid[0] = 0; zero beyond.
+
+    Only the piecewise coefficients of the scipy spline are kept, so the call is pure jnp.
+    """
 
     def __init__(self, r_grid, values):
         r = np.asarray(r_grid, dtype=float)
@@ -56,7 +59,7 @@ class Table:
 
     def __call__(self, r2):
         r = jnp.sqrt(r2)
-        k = jnp.clip(jnp.floor(r / self.dr).astype(jnp.int32), 0, self.n - 2)
+        k = jnp.clip(jnp.floor(r / self.dr).astype(jnp.int32), 0, self.n - 2)  # uniform grid: no search
         x = r - self.knots[k]
         c = self.coeffs[:, k]
         value = ((c[0] * x + c[1]) * x + c[2]) * x + c[3]
@@ -82,7 +85,7 @@ def tensor_table(r_grid, v_tensor):
 
 
 def as_radial(f):
-    """Accept a radial function object or a tuple of (V, kappa) Gaussian terms."""
+    """Accept a radial function object or a tuple of (V, kappa) Gaussian terms. None/empty -> None (channel off)."""
     if f is None or (isinstance(f, (tuple, list)) and len(f) == 0):
         return None
     if isinstance(f, (tuple, list)):

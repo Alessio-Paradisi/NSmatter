@@ -92,7 +92,10 @@ class SNMFit:
 
 
 def fit_pnm(rho, E, err, p0=(13.0, 0.5, 3.0, 2.3)):
-    """Weighted least-squares PNM fit; returns (PNMFit, covariance of (a, alpha, b, beta))."""
+    """Weighted least-squares PNM fit; returns (PNMFit, covariance of (a, alpha, b, beta)).
+
+    Bounds on alpha, beta stop the two terms from swapping roles.
+    """
     popt, pcov = curve_fit(PNMFit.form, np.asarray(rho), np.asarray(E), p0=p0, sigma=np.asarray(err),
                            absolute_sigma=True, bounds=([-np.inf, 0.0, -np.inf, 1.0], [np.inf, 2.0, np.inf, 6.0]),
                            maxfev=20000)
@@ -140,6 +143,7 @@ def beta_equilibrium(pnm, snm, rho):
 
     Uses E(rho, x) = E_SNM + S (1 - 2x)^2. At each rho, solves
     x rho = n_e(mu_e) + n_mu(mu_e) with mu_e = 4 S (1 - 2x) + (m_n - m_p).
+    S <= 0 -> x = 0 (no root).
     """
     rho = np.asarray(rho, dtype=float)
     out = {k: np.zeros_like(rho) for k in ("x", "mu_e", "P", "eps", "E", "S")}
@@ -175,6 +179,7 @@ def eos_table(fit_or_table, rho_min=1e-4, rho_max=1.0, n=400, mass=M_NEUTRON):
 
     fit_or_table: a PNMFit (pure neutron matter) or a dict with "eps" and "P"
     (e.g. from beta_equilibrium on a grid).
+    Cut because tov.TabulatedEOS needs P strictly increasing.
     """
     if isinstance(fit_or_table, dict):
         eps, P = np.asarray(fit_or_table["eps"]), np.asarray(fit_or_table["P"])

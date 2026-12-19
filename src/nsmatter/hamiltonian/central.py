@@ -1,4 +1,8 @@
-"""Spin-isospin independent central potential: a sum of Gaussians, periodic in the box."""
+"""Spin-isospin independent central potential: a sum of Gaussians, periodic in the box.
+
+Toy (Stage 0) check of the machinery. Not cut at L/2, so all images are summed;
+hartree_fock_energy is the exact <Phi|V|Phi> to compare with.
+"""
 
 import jax.numpy as jnp
 import numpy as np
@@ -6,7 +10,7 @@ import numpy as np
 from ..geometry import minimum_image, occupied_kvectors
 from ..system import System
 
-TOY = ((200.0, 1.487), (-30.0, 0.465))
+TOY = ((200.0, 1.487), (-30.0, 0.465))  # (MeV, fm^-2): repulsive core + attraction
 
 
 def gaussian_sum(r2, terms):
@@ -14,6 +18,7 @@ def gaussian_sum(r2, terms):
 
 
 def image_shifts(L, terms, tol=1e-10):
+    """Lattice shifts L*n (M, 3) such that dropped images are < tol (slowest Gaussian sets the range)."""
     kappa_min = min(k for _, k in terms)
     vmax = sum(abs(v) for v, _ in terms)
     r_max = np.sqrt(np.log(vmax / tol) / kappa_min)
@@ -24,6 +29,7 @@ def image_shifts(L, terms, tol=1e-10):
 
 
 def make_central_potential(system: System, terms=TOY, tol=1e-10):
+    """term(log_psi, params, r, s, t) -> complex. Diagonal, so Psi is never used."""
     L = system.box_length
     shifts = jnp.asarray(image_shifts(L, terms, tol))
     i, j = np.triu_indices(system.n_particles, k=1)
@@ -42,6 +48,10 @@ def make_central_potential(system: System, terms=TOY, tol=1e-10):
 
 
 def hartree_fock_energy(system: System, terms=TOY):
+    """<Phi|V|Phi> for the periodic Gaussians (MeV, total), via v(q).
+
+    Direct N^2 v(0) includes i = j; the a = b exchange terms remove it again.
+    """
     L = system.box_length
     V = L**3
     N = system.n_particles

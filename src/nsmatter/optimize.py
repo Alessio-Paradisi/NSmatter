@@ -1,4 +1,9 @@
-"""Stochastic reconfiguration (SR)."""
+"""Stochastic reconfiguration (SR).
+
+    O_k = d ln Psi / d p_k,   S_kl = Re <dO_k* dO_l>,   g_k = 2 Re <dO_k* dE_L>
+    p <- p - lr (S + eps)^-1 g
+Params are flattened with ravel_pytree, so any pytree works.
+"""
 
 import jax
 import jax.numpy as jnp
@@ -6,6 +11,10 @@ from jax.flatten_util import ravel_pytree
 
 
 def log_derivatives(log_psi, params, r, s, t):
+    """O for all walkers, r (W, N, 3), labels s, t shared. Returns complex (W, P).
+
+    grad needs a real output, hence Re and Im separately.
+    """
     flat, unravel = ravel_pytree(params)
 
     def re(p, x):
@@ -20,6 +29,7 @@ def log_derivatives(log_psi, params, r, s, t):
 
 
 def sr_direction(O, e_loc, diag_shift=1e-3):
+    """O (W, P), e_loc (W,) -> (delta, grad, S). delta = (S + diag_shift)^-1 grad; S returned unshifted."""
     dO = O - O.mean(axis=0)
     dE = e_loc - e_loc.mean()
     W = O.shape[0]
@@ -31,6 +41,7 @@ def sr_direction(O, e_loc, diag_shift=1e-3):
 
 
 def apply_update(params, delta, lr):
+    """params - lr * delta (delta flat), back in the params pytree."""
     flat, unravel = ravel_pytree(params)
     return unravel(flat - lr * delta)
 

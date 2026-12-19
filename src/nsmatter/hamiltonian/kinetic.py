@@ -17,7 +17,7 @@ from ..constants import HBAR2_2M
 
 
 def grad_and_laplacian(f, x):
-    """Gradient (vector) and Laplacian (scalar) of a scalar function f at flat x."""
+    """Gradient (vector) and Laplacian (scalar) of a scalar function f at flat x. Returns (grad (n,), lap)."""
 
     def along(e):
         def first(y):
@@ -32,7 +32,7 @@ def grad_and_laplacian(f, x):
 
 
 def kinetic_local_energy(log_psi, params, r, s, t, hbar2_2m: float = HBAR2_2M):
-    """Kinetic local energy (complex; its real part enters the energy)."""
+    """Kinetic local energy (complex; its real part enters the energy). One walker, r (N, 3), MeV."""
     shape = r.shape
 
     def f(x):

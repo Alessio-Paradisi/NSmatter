@@ -14,8 +14,8 @@ Comparison data (e.g. your BHF results) as text files with columns rho E/N [err]
 Symmetric matter for --beta, if not computed with VMC (populations 7 7 7 7):
     --snm-file bhf/snm_Ib.dat
 
-Two-body NV2 only (no three-nucleon force): expect stars that are too soft and too
-small compared with observations; this is the baseline that NV3 will correct.
+Default is NV2 only (stars too soft/small vs observations); --three-body Ia* Ib* ...
+uses the NV2+3 runs.
 
 Usage (from ~/projects/nsmatter, venv active):
     python scripts/neutron_star.py --models Ib IIb
@@ -41,6 +41,7 @@ def load_points(path, model, populations, three_body=None, wavefunction="basic")
     """{density: (E/N, error)} for one model and population set (last run wins).
 
     three_body: None for NV2-only runs, or the NV3 model (e.g. "Ib*") for NV2+3 runs.
+    Returns (rho, E, err); err floored at 1e-3 so no point dominates the fit.
     """
     pts = {}
     for line in pathlib.Path(path).read_text().splitlines():
@@ -57,13 +58,17 @@ def load_points(path, model, populations, three_body=None, wavefunction="basic")
 
 
 def load_table(path):
+    """Text file, columns rho E/N [err] (err default 0.1 MeV)."""
     d = np.loadtxt(path, ndmin=2)
     err = d[:, 2] if d.shape[1] > 2 else np.full(len(d), 0.1)
     return d[:, 0], d[:, 1], err
 
 
 def star_from_fits(pnm, snm, beta, cap=True, crust=True):
-    """M(R) sequence for the fitted EOS, plus the central density of the heaviest star."""
+    """M(R) sequence for the fitted EOS, plus the central density of the heaviest star.
+
+    Returns the mass_radius dict + rho_c_max and capped (heaviest star in the c_s^2 = 1 part).
+    """
     rho_grid = np.geomspace(1e-4, 2.0, 500)  # fm^-3; up to 1.2 the softest EOS had not reached M_max yet
     table = beta_equilibrium(pnm, snm, rho_grid) if beta else thermodynamics(pnm, rho_grid)
     eps, P = eos_table(table)

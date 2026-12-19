@@ -16,7 +16,10 @@ and the coefficients
     a0 = v_c - v_s - v_t + v_st,   a_s = 2 (v_s - v_st),
     a_t = 2 (v_t - v_st),          a_st = 4 v_st.
 Radial functions are sums of Gaussians, as in central.py, summed over
-periodic images; the NV2 radial functions will replace them later.
+periodic images.
+
+Superseded by pair_operators (all channels, tensor, spinors); kept as an
+independent cross-check of the v4 part (test_spinors.py).
 """
 
 import jax
@@ -85,10 +88,8 @@ def make_v4_potential(system: System, radial: dict, tol=1e-10):
         rho_s = jnp.exp(many(params, r, s_sw, t_same) - lp0)
         rho_t = jnp.exp(many(params, r, s_same, t_sw) - lp0)
         rho_st = jnp.exp(many(params, r, s_sw, t_sw) - lp0)
-        # Note: if the two labels are equal, the swap changes nothing and the
-        # ratio is exactly 1 (computed anyway here; skipping it is an
-        # optimization for later). If the swap leads to Psi = 0 (e.g. a
-        # wrong composition), exp(-inf) = 0 and the term drops out.
+        # Equal labels: swap does nothing, ratio = 1 (computed anyway, test-only code).
+        # Swap giving Psi = 0 (wrong composition): exp(-inf) = 0, term drops out.
 
         # Coefficients from sigma.sigma = 2 P - 1 and tau.tau = 2 P - 1.
         a0 = v["c"] - v["s"] - v["t"] + v["st"]

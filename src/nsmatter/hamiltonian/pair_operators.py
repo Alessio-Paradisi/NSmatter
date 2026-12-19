@@ -79,6 +79,7 @@ def isospin_factors(t, i, j):
 
     tau.tau = 2 P_exchange - 1: diagonal +1 (equal labels) or -1, swapped 2 (if different).
     T12 = 3 tau_iz tau_jz - tau.tau, tau_iz + tau_jz diagonal.
+    Each value is a pair of (n_pairs,) arrays.
     """
     ti, tj = t[i], t[j]
     differ = (ti != tj).astype(jnp.float64)
@@ -106,7 +107,12 @@ def tensor_operator(rvec):
 
 
 def make_static_potential(system: System, radial: dict):
-    """Potential term for make_local_energy, term(log_psi, params, r, s, t), for any CHANNELS."""
+    """Potential term for make_local_energy, term(log_psi, params, r, s, t), for any CHANNELS.
+
+    radial: channel -> radial object or Gaussian tuple; missing = off.
+    term.by_channel gives the per-channel split. Swapped-isospin targets cost a
+    second set of Psi ratios, so they're skipped unless needed (PNM never needs them).
+    """
     L = system.box_length
     # Radial function objects (tuples of Gaussian terms are converted).
     radial = {ch: as_radial(radial.get(ch)) for ch in CHANNELS}
@@ -180,6 +186,7 @@ PAIR_CHUNK = None
 
 
 def set_pair_chunk(chunk):
+    # before anything is jitted -- it's read at trace time
     global PAIR_CHUNK
     PAIR_CHUNK = None if not chunk else int(chunk)
 
@@ -257,5 +264,5 @@ def pair_targets(log_psi, params, r, s, t, i, j, needs_swap=True):
 
 
 def make_v6_potential(system: System, radial: dict, tol=None):
-    """The v6 channels (c, s, t, st, tn, tnt) only; kept for compatibility."""
+    """The v6 channels (c, s, t, st, tn, tnt) only; kept for compatibility. tol unused."""
     return make_static_potential(system, {ch: radial.get(ch) for ch in ("c", "s", "t", "st", "tn", "tnt")})

@@ -41,7 +41,10 @@ def model_key(model):
 
 
 def nv2_tables(model, dr=0.005, r_end=15.0, tol=1e-3):
-    """Dict channel -> Table (tensor channels as w = v_T / r^2), each cut at its own range."""
+    """Dict channel -> Table (tensor channels as w = v_T / r^2), each cut at its own range.
+
+    Short cuts keep the image sums small; only OPE reaches far.
+    """
     r = np.arange(0.0, r_end + dr / 2, dr)
     v = nv2_radial(r, model_key(model))
     tables = {}

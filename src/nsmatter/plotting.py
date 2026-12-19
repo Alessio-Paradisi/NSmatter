@@ -10,6 +10,7 @@ NEUTRON, PROTON = "#1f77b4", "#ff7f0e"
 
 
 def draw_box(ax, L, offset=(0, 0, 0), **kw):
+    """12 edges of the box (side L, centred at offset) on a 3D axis; kw -> ax.plot."""
     o = np.asarray(offset) - L / 2
     for s in range(3):
         for a_ in (0, L):
@@ -23,7 +24,10 @@ def draw_box(ax, L, offset=(0, 0, 0), **kw):
 
 
 def draw_walker(ax, r, spin, t, L, images=False, spins=True, arrow=None):
-    """Particles wrapped into [-L/2, L/2); neighbouring copies faded with --images."""
+    """One walker on a 3D axis: r (N, 3), spin (N, 3) directions for the arrows, t (N,) isospins.
+
+    Particles wrapped into [-L/2, L/2); neighbouring copies faded with images=True.
+    """
     arrow = 0.12 * L if arrow is None else arrow
     r = (r + L / 2) % L - L / 2
     shifts = [np.zeros(3)]

@@ -27,6 +27,7 @@ def make_log_prob(log_psi, s, t):
 def metropolis(log_prob, params, key, r, step, L, n_steps):
     """Run n_steps Metropolis steps on a batch of walkers r (W, N, 3).
 
+    step = Gaussian width (fm). log_prob is static: a new one recompiles.
     Returns (new positions, mean acceptance rate).
     """
     batched = jax.vmap(log_prob, in_axes=(None, 0))
@@ -48,7 +49,10 @@ def metropolis(log_prob, params, key, r, step, L, n_steps):
 
 
 def thermalize(log_prob, params, key, r, step, L, n_rounds=20, steps_per_round=50, target=0.5):
-    """Equilibrate the walkers while tuning the step size towards a target acceptance."""
+    """Equilibrate the walkers while tuning the step size towards a target acceptance.
+
+    step *= acc/target each round, clipped to [0.5, 2]. Returns (r, step, key).
+    """
     for _ in range(n_rounds):
         key, sub = jax.random.split(key)
         r, acc = metropolis(log_prob, params, sub, r, step, L, steps_per_round)
@@ -85,6 +89,7 @@ def rotate_spinors(key, xi, spin_step):
     and theta ~ spin_step * N(0, 1). theta and -theta are equally likely, so
     U and its inverse are equally likely: the proposal is symmetric with
     respect to the uniform measure on the sphere, as Metropolis requires.
+    xi (..., 2) -> same shape.
     """
     k1, k2 = jax.random.split(key)
     n = jax.random.normal(k1, xi.shape[:-1] + (3,))

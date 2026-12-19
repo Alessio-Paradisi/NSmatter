@@ -52,10 +52,12 @@ class System:
 
     @property
     def spins(self) -> np.ndarray:
+        """(N,) int32, +1/-1, particle order."""
         return np.concatenate([np.full(n, SPIN[k]) for k, n in zip(SPECIES, self.counts)]).astype(np.int32)
 
     @property
     def isospins(self) -> np.ndarray:
+        """(N,) int32, +1 p / -1 n, particle order."""
         return np.concatenate([np.full(n, ISOSPIN[k]) for k, n in zip(SPECIES, self.counts)]).astype(np.int32)
 
     @property

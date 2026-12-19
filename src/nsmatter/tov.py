@@ -32,7 +32,10 @@ MSUN_KM = _G * _MSUN / _C**2 / 1e3
 
 
 class TabulatedEOS:
-    """eps(P) and c_s^2(P) from (eps, P) arrays (MeV fm^-3), monotone interpolation in log-log."""
+    """eps(P) and c_s^2(P) from (eps, P) arrays (MeV fm^-3), monotone interpolation in log-log.
+
+    PCHIP: no overshoot, so c_s^2 > 0. No guard outside [p_min, p_max].
+    """
 
     def __init__(self, eps, P):
         eps, P = np.asarray(eps, dtype=float), np.asarray(P, dtype=float)
@@ -65,7 +68,7 @@ def solve_tov(eos, p_central, tidal=True, rtol=1e-7):
 
     def rhs(r, u):
         m, P, y = u
-        P = max(P, p_surf)
+        P = max(P, p_surf)  # solver can step past the surface
         e = eps(P)
         f = 1 - 2 * m / r
         dm = 4 * np.pi * r**2 * e

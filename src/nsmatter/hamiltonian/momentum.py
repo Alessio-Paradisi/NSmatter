@@ -63,7 +63,10 @@ CHANNELS = {
 
 
 def make_momentum_potential(system: System, radial: dict):
-    """Potential term for make_local_energy with any of the CHANNELS."""
+    """Potential term for make_local_energy with any of the CHANNELS (term.by_channel too).
+
+    Slowest part of NV2: nested jacfwd per pair and target. PAIR_CHUNK if memory runs out.
+    """
     L = system.box_length
     radial = {ch: as_radial(radial.get(ch)) for ch in CHANNELS}
     active = [ch for ch in CHANNELS if radial[ch] is not None]
@@ -166,7 +169,7 @@ def make_momentum_potential(system: System, radial: dict):
                     out[ch] = -(first + second)
             return rho, out
 
-        def channel_sum(rho, lval, which):
+        def channel_sum(rho, lval, which):  # which: 0 isospins unchanged, 1 swapped
             total = {}
             for ch in active:
                 kind, spin_op, iso_op = CHANNELS[ch]
@@ -196,5 +199,5 @@ def make_momentum_potential(system: System, radial: dict):
 
 
 def make_ls_potential(system: System, radial: dict, tol=None):
-    """Spin-orbit channels only ("ls", "lst"); kept for compatibility."""
+    """Spin-orbit channels only ("ls", "lst"); kept for compatibility. tol unused."""
     return make_momentum_potential(system, {ch: radial.get(ch) for ch in ("ls", "lst")})

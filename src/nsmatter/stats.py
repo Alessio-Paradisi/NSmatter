@@ -24,7 +24,11 @@ def blocking(series):
 
 
 def blocking_error(series, min_blocks=32):
-    """Mean and a conservative error: the largest blocking error with at least min_blocks blocks."""
+    """Mean and a conservative error: the largest blocking error with at least min_blocks blocks.
+
+    Max over levels rather than picking the plateau by eye -- safer for short series.
+    Returns (mean, err).
+    """
     mean, errors, nblocks = blocking(series)
     ok = nblocks >= min_blocks
     err = errors[ok].max() if ok.any() else errors[0]
@@ -32,7 +36,10 @@ def blocking_error(series, min_blocks=32):
 
 
 def integrated_autocorrelation_time(series, c=5.0):
-    """tau_int with Sokal's automatic window (window W is the first with W >= c * tau)."""
+    """tau_int with Sokal's automatic window (window W is the first with W >= c * tau).
+
+    Returns tau_int in steps (0.5 = uncorrelated). ACF via zero-padded FFT.
+    """
     x = np.asarray(series, dtype=float) - np.mean(series)
     n = x.size
     f = np.fft.rfft(x, 2 * n)

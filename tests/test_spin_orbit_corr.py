@@ -45,6 +45,7 @@ def slater_det(r, xi, t):
 
 
 def setup(seed=0):
+    """As test_pair_move.setup, with LS correlations."""
     params, log_psi = make_correlated(SYSTEM, n_terms=3, spin_orbit=True)
     key = jax.random.PRNGKey(seed)
     params = jax.tree_util.tree_map(lambda p: p + 0.3 * jax.random.normal(key, p.shape), params)
