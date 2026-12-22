@@ -602,16 +602,22 @@ uv run python scripts/run_nv2.py --model Ib --three-body "Ib*" --density 0.16 --
 
 # a density scan (each point in its own process; finished points are skipped on restart)
 uv run python scripts/eos_scan.py --models Ib --densities 0.04 0.08 0.12 0.16 0.20 0.24 \
-    --out results/vmc_Ib.jsonl -- --walkers 132 --iterations 60 --measurements 40
+    -- --walkers 132 --iterations 60 --measurements 40
 
-# the complete report (EOS, energy decomposition, structure, neutron stars, quality)
-uv run python scripts/report.py --results results/vmc_Ib.jsonl
-uv run python scripts/report.py --results results/vmc_Ib.jsonl --quality-only
+# new configurations for stored runs, without optimizing again
+uv run python scripts/eos_scan.py --models Ib --densities 0.08 0.16 -- --three-body "Ib*" --remeasure
 
-# single figures: neutron stars (also beta equilibrium, comparison data), plots, animations
-uv run python scripts/neutron_star.py --results results/vmc_Ib.jsonl --models Ib
-uv run python scripts/plot_results.py pairs --results results/vmc_Ib.jsonl --model Ib --densities 0.08 0.16
-uv run python scripts/plot_results.py config --results results/vmc_Ib.jsonl --model Ib --density 0.16 --animate
+# the two reports: report.pdf (physics) and quality.pdf (checks of every run)
+uv run python scripts/report.py
+uv run python scripts/report.py --only checks
+
+# single plots for the article, one PDF each; animations
+uv run python scripts/plot_results.py all
+uv run python scripts/plot_results.py star --cases Ib Ib+Ibs
+uv run python scripts/plot_results.py config --cases Ib+Ibs --density 0.16 --animate
+
+# neutron stars with beta equilibrium or comparison data
+uv run python scripts/neutron_star.py --models Ib --three-body "Ib*"
 ```
 
 A point of pure neutron matter (14 neutrons, 132 walkers, 60 SR iterations,
@@ -623,30 +629,45 @@ A point of pure neutron matter (14 neutrons, 132 walkers, 60 SR iterations,
 
 ```
 results/
-├── vmc_<model>.jsonl     one JSON record per run: E/N, energy decomposition, pair
-│                         observables, <S²>, <T²>, free-gas energies, settings,
-│                         optimized parameters, code version, timings
-├── configs/              walker configurations and trajectories of each run (.npz)
-├── logs/                 terminal output of each run
-├── figures/              single figures (PDF) and animations (GIF)
-├── reports/              report.pdf (complete) and quality.pdf
-└── summary/              numerical summaries (neutron_star.json, report_errors.json:
-                          every model, every uncertainty, the combined result)
+├── data/       <case>.jsonl: one JSON record per run (E/N, energy decomposition, pair
+│               observables, <S²>, <T²>, free-gas energies, settings, optimized parameters,
+│               optimization history, code version, timings)
+├── configs/    <run>.npz: all walkers at every measurement, trajectories, the series of every
+│               measured quantity, the optimization step by step
+├── logs/       <run>.log: terminal output of the runs of a scan
+├── reports/    report.pdf (physics) and quality.pdf (checks of every run)
+├── figures/    single plots, one per PDF, and animations (GIF)
+├── summary/    numbers as text: runs.csv (all runs), report_errors.json (error budget),
+│               neutron_star_<case>.json
+├── checks/     convergence tests
+└── archive/    earlier outputs that cannot be remade (see its README)
 ```
 
-`report.pdf` collects, for every model variant present in the results: an overview
-table; the equation of state with fit, residuals, finite-size-corrected points,
-pressure, speed of sound and published benchmarks; the energy decomposition by
-channel and group; pair distributions and spin correlations (also scaled with k_F);
-the neutron-star sequence with bootstrap bands, M(ρ_c) and Λ(M); the uncertainty
-pages (EOS and M(R) bands of the models against the AFDMC fits, the error budget
-table and the shift of every model); configuration snapshots; and a quality page for
-every run. The energy decomposition has one page per NV2 model, followed by a page with every
-channel at the lowest, the saturation and the highest computed density; a variant computed at
-a single density is drawn with open markers and no line. Each run is checked automatically for
-an unconverged optimization (drift), a mismatch between optimization and
-measurement, correlated measurements (τ_int, with the corrected error), badly tuned
-step sizes and the total spin.
+**Names.** A *case* is an interaction and a trial wavefunction: `Ib` (NV2-Ib), `Ib+Ibs` (with the
+three-nucleon force Ib\*, "s" for the star), `Ib+Ibs_LS` (also spin-orbit correlations). Files of one
+density add `_rho0.160`, runs also the populations and the date:
+`Ib+Ibs_LS_rho0.160_7700_20261105-203601.npz`. The same names are used by `--cases`.
+
+**What to keep.** Every run saves its configurations. Everything in `results/` is tracked by git:
+commit `data/`, `configs/` and `logs/` after a run (about 2.5 MB per run), since reports and plots can
+be remade from them but not the other way round. If the configurations of a run are lost, `--remeasure` samples
+new ones from its stored wavefunction, in about 40% of the time of the full run; they go to
+`data/remeasured/`, apart from the original energies.
+
+`report.pdf` holds the physics, for all cases in `data/`: a table of the runs; the equation of
+state with fit, pressure, speed of sound and published benchmarks; the energy decomposition by
+operator group and channel; pair distributions and spin correlations of each case; the neutron
+stars with bootstrap bands; the uncertainty pages. It needs only `data/`.
+
+`quality.pdf` holds the checks of every run: optimization and its drift, the measurement series
+with τ_int and the corrected error, variance and acceptances, total spin; and, for all runs, a summary with
+flags, the residuals of the EOS fit, the convergence tests and walker snapshots. If
+configurations are missing it is written as `quality_partial.pdf`, so a complete one is never overwritten. The present `quality.pdf`
+is made of the original pages of the 43 runs (whose configurations are lost), taken from the archived report,
+plus the residuals and the convergence test.
+
+Plots and reports use the notation of the paper (`src/nsmatter/labels.py`): change a symbol or a
+unit there and it changes everywhere.
 
 ---
 
@@ -684,15 +705,19 @@ NSmatter/
 │   ├── stats.py                blocking analysis, autocorrelation time
 │   ├── eos.py                  EOS fits, thermodynamics, β-equilibrium, causality
 │   ├── tov.py                  TOV and tidal deformability
+│   ├── outputs.py              folders and names of the output files
 │   ├── results.py              loading and selecting run records
+│   ├── variants.py             the computed cases with EOS fit, stars and error budget
+│   ├── panels.py               every plot, shared by the reports and the single figures
+│   ├── labels.py               axis labels and symbols, as in the paper
 │   ├── benchmarks.py           published reference results
 │   └── plotting.py             drawing of configurations in the periodic box
 ├── scripts/
 │   ├── run_nv2.py              one VMC run (optimization + measurement)
 │   ├── eos_scan.py             density scans, restartable
-│   ├── report.py               the complete PDF report
+│   ├── report.py               the two PDF reports, physics and checks
 │   ├── neutron_star.py         EOS fit and neutron stars (β-equilibrium, comparisons)
-│   └── plot_results.py         single figures and animations
+│   └── plot_results.py         single plots for the article, animations
 └── tests/                      one test file per module, against exact references
 ```
 

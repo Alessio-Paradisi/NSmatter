@@ -10,9 +10,6 @@ wheels/
 .venv/
 .pytest_cache/
 
-# Large or regenerable run outputs
-*.npz
-results/configs/
-results/logs/
+# Run outputs outside results/ (everything in results/ is kept)
 scan_*.log
 restart_scan.txt

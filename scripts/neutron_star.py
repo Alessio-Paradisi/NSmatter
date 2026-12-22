@@ -1,13 +1,16 @@
 """From VMC energies to neutron stars: EOS fit, mass-radius curve, tidal deformability.
 
-Reads results/nv2_vmc.jsonl (written by run_nv2.py / eos_scan.py), and for each model:
+Reads results/data/*.jsonl (written by run_nv2.py / eos_scan.py), and for each model:
   1. fits E/N(rho) of pure neutron matter (and of symmetric matter, for --beta);
   2. builds the EOS: pure neutron matter, or n p e mu in beta equilibrium (--beta);
   3. solves TOV + tidal equations: M(R), M_max, R_1.4, Lambda_1.4;
   4. propagates the VMC error bars by a parametric bootstrap (refit on
      E_i + err_i * gaussian noise, --bootstrap samples).
-Outputs: a summary table on screen, results/summary/neutron_star.json, and the figure
-results/figures/neutron_star.pdf (E/N, P(eps), M(R); --format png for a bitmap).
+Outputs: a summary table on screen and, with <name> = neutron_star_<cases>[_beta] (or --out),
+the numbers in results/summary/<name>.json and one plot per file in results/figures/:
+<name>_energy.pdf, <name>_pressure.pdf, <name>_mass_radius.pdf (--format png for bitmaps).
+For neutron matter only, the plots of all cases are also made by plot_results.py; this script
+adds beta equilibrium and the comparison with other calculations.
 
 Comparison data (e.g. your BHF results) as text files with columns rho E/N [err]:
     --compare "BHF Ib:bhf/pnm_Ib.dat" "BHF IIb:bhf/pnm_IIb.dat"
@@ -18,13 +21,13 @@ Default is NV2 only (stars too soft/small vs observations); --three-body Ia* Ib*
 uses the NV2+3 runs.
 
 Usage (from ~/projects/nsmatter, venv active):
-    python scripts/neutron_star.py --models Ib IIb
+    python scripts/neutron_star.py --models Ia Ib IIb --three-body Ia* Ib* IIb*
+    python scripts/neutron_star.py --models Ib
     python scripts/neutron_star.py --models Ib --beta --snm-file bhf/snm_Ib.dat
 """
 
 import argparse
 import json
-import pathlib
 
 import matplotlib
 
@@ -32,8 +35,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
+from nsmatter import labels as lab  # noqa: E402
 from nsmatter.eos import (  # noqa: E402
     RHO0, attach_crust, beta_equilibrium, causal_cap, eos_table, fit_pnm, fit_snm, thermodynamics)
+from nsmatter.outputs import ALL_DATA, FIGURES, SUMMARY, case_name  # noqa: E402
+from nsmatter.results import load, select  # noqa: E402
 from nsmatter.tov import TabulatedEOS, mass_radius  # noqa: E402
 
 
@@ -43,18 +49,9 @@ def load_points(path, model, populations, three_body=None, wavefunction="basic")
     three_body: None for NV2-only runs, or the NV3 model (e.g. "Ib*") for NV2+3 runs.
     Returns (rho, E, err); err floored at 1e-3 so no point dominates the fit.
     """
-    pts = {}
-    for line in pathlib.Path(path).read_text().splitlines():
-        if not line.strip():
-            continue
-        rec = json.loads(line)
-        if (rec["model"] == model and tuple(rec["populations"]) == populations and not rec.get("static_only")
-                and rec.get("three_body") == three_body and rec.get("wavefunction", "basic") == wavefunction):
-            pts[round(rec["density"], 6)] = (rec["E_per_N"], rec["error"])
-    rho = np.array(sorted(pts))
-    E = np.array([pts[r][0] for r in rho])
-    err = np.array([max(pts[r][1], 1e-3) for r in rho])
-    return rho, E, err
+    recs = select(load(path), model, populations, three_body=three_body, wavefunction_kind=wavefunction)
+    return (np.array([r["density"] for r in recs]), np.array([r["E_per_N"] for r in recs]),
+            np.array([max(r["error"], 1e-3) for r in recs]))
 
 
 def load_table(path):
@@ -93,7 +90,7 @@ def star_from_fits(pnm, snm, beta, cap=True, crust=True):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--results", default="results/nv2_vmc.jsonl")
+    p.add_argument("--results", default=ALL_DATA)
     p.add_argument("--models", nargs="+", default=["Ia", "Ib", "IIa", "IIb"])
     p.add_argument("--beta", action="store_true", help="n p e mu in beta equilibrium (needs SNM)")
     p.add_argument("--three-body", nargs="*", default=None,
@@ -106,12 +103,13 @@ def main():
     p.add_argument("--no-causal-cap", action="store_true", help="keep the fit even where c_s^2 > 1")
     p.add_argument("--no-crust", action="store_true", help="no SLy crust under the core")
     p.add_argument("--seed", type=int, default=0)
-    p.add_argument("--out", default="neutron_star", help="name of the figure and the summary file")
+    p.add_argument("--out", default=None, help="name of the figures and the summary file")
     p.add_argument("--format", default="pdf", choices=("pdf", "png", "svg"))
     a = p.parse_args()
     rng = np.random.default_rng(a.seed)
 
-    fig, ax = plt.subplots(1, 3, figsize=(15, 4.6))
+    figs, ax = zip(*(plt.subplots(figsize=(4.8, 3.8)) for _ in range(3)))
+    cases = []
     summary = {}
     colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
     tb_models = a.three_body if a.three_body else [None] * len(a.models)
@@ -135,6 +133,7 @@ def main():
                 continue
             snm, _ = fit_snm(rs, Es, es)
 
+        cases.append(case_name(model, tb, a.wavefunction))
         star = star_from_fits(pnm, snm, a.beta, cap=not a.no_causal_cap, crust=not a.no_crust)
         boots = []
         for _ in range(a.bootstrap):
@@ -175,20 +174,22 @@ def main():
         ax[0].errorbar(r, e, s, fmt="s", mfc="none", color="k", alpha=0.4 + 0.6 * k / max(1, len(a.compare)),
                        ms=5, label=label)
 
-    ax[0].set(xlabel=r"$\rho$ (fm$^{-3}$)", ylabel="E/N (MeV)", title="neutron matter")
-    ax[1].set(xlabel=r"$\varepsilon$ (MeV fm$^{-3}$)", ylabel="P (MeV fm$^{-3}$)", xscale="log", yscale="log",
-              title="EOS" + (" (beta equilibrium)" if a.beta else " (PNM)") + "; curves: PNM fit")
+    if not summary:
+        raise SystemExit("nothing to plot")
+    ax[0].set(xlabel=lab.DENSITY, ylabel=lab.ENERGY)
+    ax[1].set(xlabel=lab.ENERGY_DENSITY, ylabel=lab.PRESSURE, xscale="log", yscale="log")
+    ax[1].xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())  # the labels would overlap
     ax[2].axhline(2.0, color="gray", ls=":", lw=1)
-    ax[2].set(xlabel="R (km)", ylabel=r"M (M$_\odot$)", xlim=(8, 16), ylim=(0, 2.6), title="mass-radius")
-    for x in ax:
+    ax[2].set(xlabel=lab.RADIUS, ylabel=lab.MASS, xlim=(8, 16), ylim=(0, 2.8))
+    name = a.out or f"neutron_star_{'_vs_'.join(cases)}{'_beta' if a.beta else ''}"
+    FIGURES.mkdir(parents=True, exist_ok=True)
+    SUMMARY.mkdir(parents=True, exist_ok=True)
+    saved = [FIGURES / f"{name}_{kind}.{a.format}" for kind in ("energy", "pressure", "mass_radius")]
+    for fig, x, path in zip(figs, ax, saved):
         x.legend(fontsize=8)
-    fig.tight_layout()
-    fig_path = pathlib.Path("results/figures") / f"{a.out}.{a.format}"
-    sum_path = pathlib.Path("results/summary") / f"{a.out}.json"
-    for path in (fig_path, sum_path):
-        path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(fig_path, dpi=200, bbox_inches="tight")
-    sum_path.write_text(json.dumps(summary, indent=2))
+        fig.savefig(path, dpi=200, bbox_inches="tight")
+    saved.append(SUMMARY / f"{name}.json")
+    saved[-1].write_text(json.dumps(summary, indent=2))
 
     print(f"\n{'model':14s} {'M_max':>12s} {'R(M_max)':>12s} {'R_1.4':>12s} {'Lambda_1.4':>14s}  E(rho0)  rho_c(Mmax)  cs2>1 at")
     for m, s in summary.items():
@@ -198,7 +199,7 @@ def main():
               f"  {s['E_pnm_rho0']:6.2f}  {s['rho_c_max']:6.2f}       {acs}")
     print("(densities in fm^-3; beyond the largest computed density the EOS is the fit's extrapolation;")
     print(" where c_s^2 would exceed 1 the EOS is continued with c_s^2 = 1 unless --no-causal-cap)")
-    print(f"\nsaved {fig_path} and {sum_path}")
+    print("\n" + "\n".join(f"saved {path}" for path in saved))
 
 
 if __name__ == "__main__":
