@@ -1,12 +1,12 @@
 """Load and select VMC run records (the JSON lines written by scripts/run_nv2.py).
 
     from nsmatter.results import load, select
-    runs = load("results/vmc_Ib.jsonl")                        # list of dicts
+    runs = load("results/data/Ib.jsonl")                        # list of dicts
     pnm = select(runs, model="Ib", populations=(7, 7, 0, 0))    # sorted by density
     rho = [r["density"] for r in pnm]; E = [r["E_per_N"] for r in pnm]
     T = [r["components"]["kinetic"][0] for r in pnm]            # [mean, error] per particle
 
-Several files can be loaded at once: load("results/vmc_*.jsonl") (a glob pattern).
+Several files can be loaded at once: load("results/data/*.jsonl") (a glob pattern).
 Older records (before the energy decomposition) have no "components", "structure"
 or "configs"; component() returns NaN for them.
 """
@@ -16,6 +16,8 @@ import json
 import pathlib
 
 import numpy as np
+
+from .outputs import results_root
 
 
 def load(pattern):
@@ -71,6 +73,14 @@ def select(records, model=None, populations=None, density=None, static_only=Fals
     return sorted(out, key=lambda r: r["density"])
 
 
+def has_configs(record):
+    """Whether the configuration file of a run is available."""
+    try:
+        return configs(record) is not None
+    except OSError:
+        return False
+
+
 def component(records, name):
     """(mean, error) arrays of one energy component per particle, e.g. "kinetic", "v_tn", "group_tensor"."""
     vals = [rec.get("components", {}).get(name, [np.nan, np.nan]) for rec in records]
@@ -92,5 +102,5 @@ def configs(record):
         return None
     p = pathlib.Path(path)
     if not p.exists():  # relative to the results file
-        p = pathlib.Path(record["_file"]).parent / "configs" / p.name
+        p = results_root(record["_file"]) / "configs" / p.name
     return np.load(p)

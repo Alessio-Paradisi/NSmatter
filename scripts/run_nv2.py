@@ -3,22 +3,37 @@
 Default: pure neutron matter, 14 neutrons (7 up + 7 down, closed shells) at
 rho = 0.16 fm^-3 with NV2-Ib. Any of the four populations can be set, e.g.
 symmetric nuclear matter with 28 nucleons: --n-up 7 --n-down 7 --p-up 7 --p-down 7.
-The result is appended to results/nv2_vmc.jsonl (one JSON line per run) with:
+The result is appended to results/data/<case>.jsonl (one JSON line per run; the case is
+e.g. Ib, Ib+Ibs or Ib+Ibs_LS, see nsmatter/outputs.py) with:
   E/N and its error, kinetic energy and the potential energy of every NV2 channel
   (all per particle, with errors; also summed by operator group, nv2_vmc.GROUPS),
   pair distributions g_nn, g_np, g_pp(r), spin and
   isospin correlations C_sigma(r), C_tau(r) (observables.py), <S^2>, <T^2>, the
   free-gas energies (box and infinite), all settings, code version and timings.
-Configurations go to results/configs/<run>.npz: the final positions, spinors and
-spin directions of all walkers, a trajectory of --track walkers (one frame per
-measurement, for animations) and the per-measurement series of every quantity.
+Everything else worth keeping goes to results/configs/<run>.npz (about 2.5 MB for 14
+neutrons, 132 walkers, 40 measurements), always saved:
+  r, xi, spin              final positions, spinors and spin directions of all walkers
+  all_r, all_xi            all walkers at every measurement (single precision): any new
+                           observable can be computed from them without a new run
+  traj_r, traj_spin        --track walkers, one frame per measurement (animations)
+  series_*, pair_*         every measured quantity, per measurement
+  opt_*                    optimization, per iteration: energy, error, variance, acceptances,
+                           learning rate and the parameters (opt_param_*)
+Commit results/data/ and results/configs/ after a run: they are the only copy.
 
 Usage (from ~/projects/nsmatter, venv active):
     python scripts/run_nv2.py --model Ib --density 0.16
     python scripts/run_nv2.py --model IIb --density 0.08 --iterations 150
     python scripts/run_nv2.py --static-only   # no L.S, L^2, (L.S)^2: quick test only
     python scripts/run_nv2.py --model Ib --three-body Ib*   # NV2+3 (pure neutron matter only)
+    python scripts/run_nv2.py --model Ib --three-body Ib* --density 0.16 --remeasure  # see below
     python scripts/run_nv2.py --model Ib --spin-orbit-corr  # trial wavefunction with L.S correlations
+
+--remeasure takes the optimized wavefunction of the latest run of the same case, density and
+populations in results/data/ (--source: another file), skips the optimization and measures again,
+with the settings of that run unless given. For runs whose configurations were lost. The energies
+agree with the original ones within errors, they are not identical: they are written apart, to
+results/data/remeasured/, which the reports do not read by default.
 
 Parallelism: on CPU the walkers are split over --devices virtual devices (default:
 all cores), one per core. --walkers must be a multiple of --devices.
@@ -31,7 +46,6 @@ import datetime
 import json
 import os
 import pathlib
-import subprocess
 import sys
 import time
 import warnings
@@ -60,8 +74,10 @@ from nsmatter.hamiltonian.pair_operators import set_pair_chunk  # noqa: E402
 from nsmatter.local_energy import make_local_energy, make_local_energy_components  # noqa: E402
 from nsmatter.observables import CLASSES, make_pair_observables, normalize, spin_vectors  # noqa: E402
 from nsmatter.optimize import apply_update, log_derivatives_spin, sr_direction  # noqa: E402
+from nsmatter.outputs import case_name, code_version, data_file, results_root, run_name  # noqa: E402
 from nsmatter.potentials.nv2_vmc import GROUPS, make_nv2_potential, model_key  # noqa: E402
 from nsmatter.potentials.nv3 import CD_CE, make_nv3_potential  # noqa: E402
+from nsmatter.results import load, select  # noqa: E402
 from nsmatter.sampler import make_log_prob_spin, metropolis_spin, random_spinors, thermalize_spin, uniform_walkers  # noqa: E402
 from nsmatter.stats import blocking_error  # noqa: E402
 from nsmatter.system import System  # noqa: E402
@@ -80,30 +96,61 @@ def parse_args():
     p.add_argument("--static-only", action="store_true", help="drop momentum-dependent operators")
     p.add_argument("--three-body", default=None, choices=sorted(CD_CE),
                    help="add the NV3 force of this model (e.g. Ib*; same NV2 model as --model); neutron matter only")
-    p.add_argument("--n-terms", type=int, default=3)
+    p.add_argument("--n-terms", type=int, default=None, help="default 3")
     p.add_argument("--spin-orbit-corr", action="store_true",
                    help="add spin-orbit correlations u(r) L.S [tau.tau] to the trial wavefunction")
-    p.add_argument("--walkers", type=int, default=256)
+    p.add_argument("--walkers", type=int, default=None, help="default 256")
     p.add_argument("--batch", type=int, default=None,
                    help="walkers per local-energy chunk per core (memory); default 4, or 1 with --spin-orbit-corr")
     p.add_argument("--devices", type=int, default=None, help="CPU devices (default: all cores)")
-    p.add_argument("--steps-between", type=int, default=10)
-    p.add_argument("--iterations", type=int, default=100)
+    p.add_argument("--steps-between", type=int, default=None, help="default 10")
+    p.add_argument("--iterations", type=int, default=None, help="default 100")
     p.add_argument("--lr", type=float, default=0.001, help="SR step (MeV^-1)")
     p.add_argument("--diag-shift", type=float, default=0.1)
-    p.add_argument("--measurements", type=int, default=100)
+    p.add_argument("--measurements", type=int, default=None, help="default 100")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--bins", type=int, default=40, help="distance bins for g(r), C(r) (up to L/2)")
     p.add_argument("--track", type=int, default=4, help="walkers whose trajectory is saved (animations)")
-    p.add_argument("--out", default="results/nv2_vmc.jsonl")
+    p.add_argument("--remeasure", action="store_true", help="measure again with a stored wavefunction, no optimization")
+    p.add_argument("--source", default=None, help="--remeasure: results file with the stored run; default results/data/<case>.jsonl")
+    p.add_argument("--out", default=None, help="default results/data/<case>.jsonl")
     p.add_argument("--pair-chunk", type=int, default=None,
                    help="evaluate the pair sums in chunks of this many pairs (memory; needed beyond ~20 neutrons)")
     return p.parse_args()
 
 
+DEFAULTS = {"n_terms": 3, "walkers": 256, "steps_between": 10, "iterations": 100, "measurements": 100}
+
+
+def stored_run(a, case):
+    """The latest run to measure again (--remeasure)."""
+    source = a.source or data_file(case)
+    runs = select(load(source), a.model, (a.n_up, a.n_down, a.p_up, a.p_down), a.density, static_only=a.static_only,
+                  three_body=a.three_body, wavefunction_kind="LS" if a.spin_orbit_corr else "basic")
+    runs = [r for r in runs if "params" in r]
+    if not runs:
+        raise SystemExit(f"no stored wavefunction for {case} at density {a.density} in {source}")
+    return runs[-1]
+
+
+def restore_params(template, stored):
+    """The parameters of a record (nested lists) as arrays; their shapes must match the wavefunction."""
+    def one(p, x):
+        x = jnp.asarray(x, dtype=p.dtype)
+        if x.shape != p.shape:
+            raise ValueError(f"stored parameters {x.shape} do not fit the wavefunction {p.shape}")
+        return x
+    return jax.tree_util.tree_map(one, template, stored)
+
+
 def main():
     """Optimize (SR), measure, append one JSON line to --out and save configs/<tag>.npz."""
     a = parse_args()
+    case = case_name(a.model, a.three_body, "LS" if a.spin_orbit_corr else "basic")
+    stored = stored_run(a, case) if a.remeasure else None
+    for k, v in DEFAULTS.items():  # settings not given: those of the stored run, else the defaults
+        if getattr(a, k) is None:
+            setattr(a, k, stored["settings"][k] if stored else v)
     set_pair_chunk(a.pair_chunk)
     if a.batch is None:  # spin-orbit correlations need about 1.8 GB per walker in flight
         a.batch = 1 if a.spin_orbit_corr else 4
@@ -114,6 +161,9 @@ def main():
     print(f"free gas E/N = {free_gas_energy(system) / N:.4f} MeV")
 
     params, log_psi = make_correlated(system, n_terms=a.n_terms, spin_orbit=a.spin_orbit_corr)
+    if stored:
+        params = restore_params(params, stored["params"])
+        print(f"measuring again with the wavefunction of the run of {stored['date']}")
     if a.spin_orbit_corr:
         print("wavefunction: with spin-orbit correlations")
     t = jnp.asarray(system.isospins)
@@ -147,12 +197,17 @@ def main():
     xi = random_spinors(k2, (a.walkers, N))
     r, xi, step, spin_step, key = thermalize_spin(log_prob, params, key, r, xi, 0.1 * L / np.sqrt(N), 0.5, L)
 
+    if stored:  # as many steps as the walkers of the original run made during the optimization
+        key, sub = jax.random.split(key)
+        r, xi, _, _ = metropolis_spin(log_prob, params, sub, r, xi, step, spin_step, L, a.iterations * a.steps_between)
+
     print("\n step   E/N (MeV)    +-     var(E_L)/N^2  acc_r  acc_s   s/iter")
     t0 = time.time()
-    history = []
+    history = list(stored["history"]) if stored else []
+    opt = {}  # name -> list over iterations
     lr = a.lr
     previous = None  # (params, E/N, error) before the last SR step
-    for it in range(a.iterations):
+    for it in range(0 if stored else a.iterations):
         t_it = time.time()
         key, sub = jax.random.split(key)
         r, xi, acc_r, acc_s = metropolis_spin(log_prob, params, sub, r, xi, step, spin_step, L, a.steps_between)
@@ -160,6 +215,9 @@ def main():
         mean, err = float(e.mean()) / N, float(e.std()) / np.sqrt(a.walkers) / N  # naive err, ok for the undo test
         if not np.isfinite(mean):
             raise RuntimeError("energy is not finite: reduce --lr or increase --diag-shift")
+        for k, v in (("energy", mean), ("error", err), ("variance", float(e.var()) / N**2), ("acc_r", float(acc_r)),
+                     ("acc_s", float(acc_s)), ("lr", lr), *((f"param_{k}", np.asarray(v)) for k, v in params.items())):
+            opt.setdefault(k, []).append(v)
         note = ""
         if previous is not None and mean - previous[1] > 3 * np.hypot(err, previous[2]):
             # The last step made things clearly worse: undo it, halve the step.
@@ -195,6 +253,7 @@ def main():
     series = {}  # name -> list over measurements (walker averages, per particle for energies)
     pair_series = {k: [] for k in ("counts", "sigma", "tau")}
     traj_r, traj_spin = [], []
+    all_r, all_xi = [], []
     for _ in range(a.measurements):
         key, sub = jax.random.split(key)
         r, xi, acc_r, acc_s = metropolis_spin(log_prob, params, sub, r, xi, step, spin_step, L, a.steps_between)
@@ -221,6 +280,8 @@ def main():
             pair_series[k].append(np.asarray(obs[k]).sum(axis=0))  # summed over walkers, (3, bins)
         traj_r.append(np.asarray(r[: a.track]))
         traj_spin.append(np.asarray(spin_vectors(xi[: a.track])))
+        all_r.append(np.asarray(r, dtype=np.float32))
+        all_xi.append(np.asarray(xi, dtype=np.complex64))
     t_meas = time.time() - t1
 
     mean, err = blocking_error(series["total"])
@@ -250,26 +311,23 @@ def main():
         structure[q + "_err"] = {c: np.where(np.isfinite(e_[k]), e_[k], None).tolist() for k, c in enumerate(CLASSES)}
 
     # --- outputs ---------------------------------------------------------------------
-    out = pathlib.Path(a.out)
+    out = pathlib.Path(a.out) if a.out else data_file(case, a.remeasure)
+    out.parent.mkdir(parents=True, exist_ok=True)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    tag = (f"{a.model}{'+' + a.three_body.replace('*', 's') if a.three_body else ''}"
-           f"{'_LS' if a.spin_orbit_corr else ''}"
-           f"_rho{a.density:.3f}_{a.n_up}{a.n_down}{a.p_up}{a.p_down}_{stamp}")
-    cfg_path = out.parent / "configs" / f"{tag}.npz"
+    tag = (run_name(case, a.density, (a.n_up, a.n_down, a.p_up, a.p_down))
+           + ("_remeasured" if stored else "") + f"_{stamp}")
+    cfg_path = results_root(out) / "configs" / f"{tag}.npz"
     cfg_path.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
         cfg_path, r=np.asarray(r), xi=np.asarray(xi), spin=np.asarray(spin_vectors(xi)), t=np.asarray(t),
         L=L, density=a.density, traj_r=np.array(traj_r), traj_spin=np.array(traj_spin),
+        all_r=np.array(all_r), all_xi=np.array(all_xi),
         pair_counts=np.array(pair_series["counts"]), pair_sigma=np.array(pair_series["sigma"]),
         pair_tau=np.array(pair_series["tau"]), bins=observe.bins, dr=observe.dr,
-        **{f"series_{k}": np.array(v) for k, v in series.items()})
+        **{f"series_{k}": np.array(v) for k, v in series.items()},
+        **{f"opt_{k}": np.array(v) for k, v in opt.items()})
 
-    try:
-        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=pathlib.Path(__file__).parent,
-                                capture_output=True, text=True, timeout=10).stdout.strip() or None
-    except (OSError, subprocess.SubprocessError):
-        commit = None
-    settings = {k: v for k, v in vars(a).items() if k not in ("out",)}
+    settings = {k: v for k, v in vars(a).items() if k not in ("out", "source", "remeasure")}
     record = {
         "model": a.model, "density": a.density, "populations": [a.n_up, a.n_down, a.p_up, a.p_down],
         "static_only": a.static_only, "three_body": a.three_body,
@@ -281,10 +339,12 @@ def main():
         "structure": structure,
         "history": history,
         "params": jax.tree_util.tree_map(lambda x: np.asarray(x).tolist(), params),
-        "settings": settings, "commit": commit, "date": stamp,
+        "settings": settings, "commit": code_version(), "date": stamp,
         "time_optimization_s": t_opt, "time_measurement_s": t_meas, "devices": n_dev,
-        "configs": str(cfg_path),
+        "configs": cfg_path.as_posix(),
     }
+    if stored:  # history and params are those of the original run
+        record["remeasured_from"] = {k: stored.get(k) for k in ("date", "commit", "E_per_N", "error")}
     with out.open("a") as f:
         f.write(json.dumps(record) + "\n")
     print(f"saved to {out} and {cfg_path}")

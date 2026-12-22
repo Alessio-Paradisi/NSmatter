@@ -1,20 +1,28 @@
-"""Figures from VMC runs (records of run_nv2.py / eos_scan.py and their configuration files).
+"""Single plots for the article: every plot is saved as its own PDF in results/figures/.
 
-Three modes:
-  energy  E/N, kinetic and potential energy vs density; potential split by operator
-          group; bar chart of every NV2 channel at one density.
-  pairs   pair distributions g_nn, g_np, g_pp(r) (with the free Fermi gas for nn in
-          neutron matter), spin correlation C_sigma(r) and isospin correlation C_tau(r).
-  config  3D snapshot of one walker in the periodic box: neutrons blue, protons orange,
-          spin directions as arrows; --images draws the neighbouring periodic copies;
-          --animate saves a GIF of a tracked walker's trajectory (one frame per measurement).
+The curves are the same as in scripts/report.py (both use nsmatter/panels.py).
+
+Modes and files (<cases>: the --cases drawn together, or "all"):
+  eos      eos_energy, eos_pressure, eos_sound_speed _<cases>
+  star     star_mass_radius, star_central_density, star_tidal _<cases>
+  energy   energy_terms (kinetic, potential, total) and energy_groups (by operator) _<cases>;
+           energy_channels_<cases>_rho<density> (every operator channel)
+  pairs    pairs_g, pairs_spin _<case> (one line per density) and pairs_*_kF (against k_F r);
+           with --densities <one value>: pairs_g_<case>_rho<density>; pairs_isospin with protons
+  config   config_<case>_rho<density>: walker in the periodic box (neutrons blue, protons orange, arrows:
+           spin directions; --images: with the neighbouring copies); --animate: trajectory_*.gif
+           needs the configuration file of the run
+  all      eos, star, energy and pairs, for all cases together and for each case
+
+A case is written as in the file names: Ib, Ib+Ibs (with the NV3 force Ib*), Ib+Ibs_LS (also
+spin-orbit correlations). Default: all cases in results/data/.
 
 Usage (from ~/projects/nsmatter, venv active):
-    python scripts/plot_results.py energy --results "results/vmc_*.jsonl" --models Ib IIb --density 0.16
-    python scripts/plot_results.py pairs  --results results/vmc_Ib.jsonl --model Ib --densities 0.04 0.16 0.24
-    python scripts/plot_results.py config --results results/vmc_Ib.jsonl --model Ib --density 0.16 --images
-    python scripts/plot_results.py config --results results/vmc_Ib.jsonl --model Ib --density 0.16 --animate
-Figures are written to results/figures/ as PDF (--format png for bitmaps); animations as GIF.
+    python scripts/plot_results.py all
+    python scripts/plot_results.py star --cases Ib Ib+Ibs
+    python scripts/plot_results.py pairs --cases Ib+Ibs_LS --densities 0.16
+    python scripts/plot_results.py config --cases Ib+Ibs --density 0.16 --images
+Options: --format png or svg, --titles (none by default: the article has captions).
 """
 
 import argparse
@@ -26,158 +34,110 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.animation import FuncAnimation, PillowWriter  # noqa: E402
-from scipy.special import spherical_jn  # noqa: E402
 
-from nsmatter.plotting import NEUTRON, PROTON, draw_walker  # noqa: E402
-from nsmatter.potentials.nv2_vmc import GROUPS  # noqa: E402
-from nsmatter.results import component, configs, load, select, structure  # noqa: E402
+from nsmatter import labels as lab  # noqa: E402
+from nsmatter import panels  # noqa: E402
+from nsmatter.outputs import ALL_DATA, FIGURES, record_case, run_name  # noqa: E402
+from nsmatter.plotting import draw_walker  # noqa: E402
+from nsmatter.results import configs, has_configs, load, select  # noqa: E402
+from nsmatter.variants import PNM, make_variants  # noqa: E402
 
-CLASS_STYLE = {"nn": ("nn", NEUTRON), "np": ("np", "#2ca02c"), "pp": ("pp", PROTON)}
-FIG = pathlib.Path("results/figures")
-FORMAT = ["pdf"]  # set from --format (list: mutable without global)
-
-
-def pops_arg(p):
-    p.add_argument("--populations", nargs=4, type=int, default=[7, 7, 0, 0], metavar=("NU", "ND", "PU", "PD"))
-    p.add_argument("--three-body", default=None, help="NV3 model of NV2+3 runs (e.g. Ib*); default NV2 only")
-    p.add_argument("--wavefunction", default="basic", choices=("basic", "LS"),
-                   help="runs with the basic trial wavefunction or with spin-orbit correlations")
+SIZE = (4.8, 3.8)  # in
 
 
-# =============================================================================
-# energy
-# =============================================================================
-def plot_energy(a):
-    """E, T, V vs rho; V by operator group; all channels at --density. -> figures/energy_*.pdf"""
-    runs = load(a.results)
-    fig, ax = plt.subplots(1, 3, figsize=(16, 4.8))
-    colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
-    bar_data = {}
-    for c, model in zip(colors, a.models):
-        recs = [r for r in select(runs, model=model, populations=a.populations, three_body=a.three_body,
-                                  wavefunction_kind=a.wavefunction) if "components" in r]
-        name = f"NV2-{model}" + (f"+3-{a.three_body}" if a.three_body else "")
-        if not recs:
-            print(f"{name}: no records with an energy decomposition")
-            continue
-        rho = np.array([r["density"] for r in recs])
-        for key, ls, lab in (("total", "-", "E/N"), ("kinetic", "--", "kinetic"), ("potential", ":", "potential")):
-            m, e = component(recs, key)
-            ax[0].errorbar(rho, m, e, fmt="o" + ls, color=c, ms=4, lw=1.2, label=f"{lab} {name}")
-        fg = [r["free_gas_infinite"] for r in recs]
-        ax[0].plot(rho, fg, color="gray", lw=0.8, ls="-.", label="free gas" if model == a.models[0] else None)
-        for k, g in enumerate(GROUPS):
-            m, e = component(recs, f"group_{g}")
-            if np.all(np.isnan(m)):
-                continue
-            ax[1].errorbar(rho, m, e, fmt="os^vDP"[k % 6] + "-", color=c, ms=4, lw=1, alpha=0.4 + 0.6 * (k + 1) / len(GROUPS),
-                           label=f"{g} ({model})")
-        k = int(np.argmin(np.abs(rho - a.density)))
-        bar_data[model] = recs[k]
-    ax[0].set(xlabel=r"$\rho$ (fm$^{-3}$)", ylabel="energy per particle (MeV)", title="energy decomposition")
-    ax[1].axhline(0, color="k", lw=0.5)
-    ax[1].set(xlabel=r"$\rho$ (fm$^{-3}$)", ylabel=r"$\langle V\rangle/N$ (MeV)", title="potential by operator group")
-
-    # bar chart: every channel at the chosen density
-    chans = [c for g in GROUPS.values() for c in g]
-    width = 0.8 / max(1, len(bar_data))
-    for n, (model, rec) in enumerate(bar_data.items()):
-        vals = [rec["components"].get(f"v_{ch}", [np.nan, np.nan]) for ch in chans]
-        m, e = np.array(vals, dtype=float).T
-        y = np.arange(len(chans)) + n * width
-        ax[2].barh(y, m, width, xerr=e, color=colors[a.models.index(model)], label=f"NV2-{model}{'+3-' + a.three_body if a.three_body else ''}, rho = {rec['density']}")
-    ax[2].set_yticks(np.arange(len(chans)) + 0.4 - width / 2, chans)
-    ax[2].invert_yaxis()
-    ax[2].axvline(0, color="k", lw=0.5)
-    ax[2].set(xlabel=r"$\langle V_p\rangle/N$ (MeV)", title="interaction channels")
-    for x in ax:
-        if x.get_legend_handles_labels()[0]:
-            x.legend(fontsize=7)
-    fig.tight_layout()
-    save(fig, f"energy_{'_'.join(a.models)}")
+def save(a, name, draw, size=SIZE):
+    """Draw one plot on its own figure and save it."""
+    fig, ax = plt.subplots(figsize=size)
+    draw(ax)
+    if not a.titles:
+        ax.set_title("")
+    write(a, fig, name)
 
 
-# =============================================================================
-# pairs
-# =============================================================================
-def free_gas_g_same_species(r, rho_species):
-    """g for pairs of the same spin-isospin species in a free Fermi gas: 1 - [3 j1(x)/x]^2, x = kF r."""
-    kf = (6 * np.pi**2 * rho_species) ** (1 / 3)
-    x = kf * r
-    return 1 - (3 * spherical_jn(1, x) / x) ** 2
+def write(a, fig, name):
+    FIGURES.mkdir(parents=True, exist_ok=True)
+    path = FIGURES / f"{name}.{a.format}"
+    fig.savefig(path, dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    print(f"saved {path}")
 
 
-def plot_pairs(a):
-    """g(r), C_sigma(r), C_tau(r) (np), one shade per density. -> figures/pairs_*.pdf"""
-    runs = load(a.results)
-    recs = [r for d in a.densities for r in select(runs, model=a.model, populations=a.populations, density=d, three_body=a.three_body,
-                   wavefunction_kind=a.wavefunction)
-            if "structure" in r]
+def plot_eos(a, variants, colors, tag):
+    save(a, f"eos_energy_{tag}", lambda ax: panels.energy(ax, variants, colors), (5.6, 4.6))
+    if any(v.fit is not None for v in variants):
+        save(a, f"eos_pressure_{tag}", lambda ax: panels.pressure(ax, variants, colors))
+        save(a, f"eos_sound_speed_{tag}", lambda ax: panels.sound_speed(ax, variants, colors))
+
+
+def plot_star(a, variants, colors, tag):
+    if any(v.star is not None for v in variants):
+        save(a, f"star_mass_radius_{tag}", lambda ax: panels.mass_radius(ax, variants, colors))
+        save(a, f"star_central_density_{tag}", lambda ax: panels.mass_density(ax, variants, colors))
+        save(a, f"star_tidal_{tag}", lambda ax: panels.tidal(ax, variants, colors))
+
+
+def plot_energy(a, variants, colors, tag):
+    save(a, f"energy_terms_{tag}", lambda ax: panels.terms(ax, variants, colors), (5.6, 4.6))
+    if len(variants) <= 2:  # operator groups x cases: unreadable with more
+        save(a, f"energy_groups_{tag}", lambda ax: panels.groups(ax, variants), (5.6, 4.6))
+
+    def channels(ax):
+        panels.channels(ax, variants, colors, rho)
+        panels.legend(ax, 7)
+
+    for rho in [a.density] if a.density else panels.channel_densities(variants):
+        save(a, f"energy_channels_{tag}_rho{rho:.3f}", channels, (4.8, 5.2))
+
+
+def plot_pairs(a, runs, case):
+    recs = [r for r in case_runs(a, runs, case) if "structure" in r]
+    if a.densities:
+        recs = [r for r in recs if np.any(np.isclose(r["density"], a.densities))]
     if not recs:
-        raise SystemExit("no records with pair observables for these settings")
-    fig, ax = plt.subplots(1, 3, figsize=(16, 4.6))
-    cmap = plt.get_cmap("viridis")
-    for n, rec in enumerate(recs):
-        shade = cmap(n / max(1, len(recs) - 1))
-        r, g = structure(rec, "g")
-        _, cs = structure(rec, "C_sigma")
-        _, ct = structure(rec, "C_tau")
-        for cls, (vals, errs) in g.items():
-            if np.all(np.isnan(vals)) or np.nansum(vals) == 0:
-                continue
-            ls = {"nn": "-", "np": "--", "pp": ":"}[cls]
-            ax[0].errorbar(r, vals, errs, fmt=ls, color=shade, lw=1.3, label=f"{cls}, rho = {rec['density']}")
-            ax[1].errorbar(r, cs[cls][0], cs[cls][1], fmt=ls, color=shade, lw=1.3, label=f"{cls}, rho = {rec['density']}")
-            if cls == "np":
-                ax[2].errorbar(r, ct[cls][0], ct[cls][1], fmt=ls, color=shade, lw=1.3, label=f"np, rho = {rec['density']}")
-        nu, nd, pu, pd = rec["populations"]
-        if pu + pd == 0 and nu == nd:  # unpolarized neutron matter: same-spin pairs are half of all
-            N = rec["N"]
-            g_fg = 0.5 * (1 + free_gas_g_same_species(r, rec["density"] / 2)) * (N - 1) / N
-            ax[0].plot(r, g_fg, color=shade, lw=0.8, ls="-.", alpha=0.8)
-    ax[0].set(xlabel="r (fm)", ylabel=r"$g_\alpha(r)$", title="pair distribution (dash-dot: free gas, nn)")
-    ax[1].axhline(0, color="k", lw=0.5)
-    ax[1].set(xlabel="r (fm)", ylabel=r"$\langle\sigma_i\cdot\sigma_j\rangle(r)$",
-              title="spin correlation (+1 aligned, -3 singlet)")
-    if not ax[2].lines:
-        ax[2].text(0.5, 0.5, "no np pairs\n(nn, pp: tau.tau = 1)", ha="center", va="center", transform=ax[2].transAxes)
-    ax[2].axhline(0, color="k", lw=0.5)
-    ax[2].set(xlabel="r (fm)", ylabel=r"$\langle\tau_i\cdot\tau_j\rangle(r)$",
-              title="isospin correlation, np pairs (+1 T=1, -3 T=0)")
-    for x in ax:
-        if x.get_legend_handles_labels()[0]:
-            x.legend(fontsize=7)
-    fig.tight_layout()
-    save(fig, f"pairs_{a.model}_{''.join(map(str, a.populations))}")
+        print(f"{case}: no records with pair observables for these settings")
+        return
+    tag = case + (f"_rho{recs[0]['density']:.3f}" if len(recs) == 1 else "")
+    if tuple(a.populations) != PNM:
+        tag += "_" + "".join(map(str, a.populations))
+    save(a, f"pairs_g_{tag}", lambda ax: panels.pair_distribution(ax, recs))
+    save(a, f"pairs_g_kF_{tag}", lambda ax: panels.pair_distribution(ax, recs, scaled=True))
+    save(a, f"pairs_spin_{tag}", lambda ax: panels.spin_correlation(ax, recs))
+    save(a, f"pairs_spin_kF_{tag}", lambda ax: panels.spin_correlation(ax, recs, scaled=True))
+    if sum(a.populations[:2]) and sum(a.populations[2:]):
+        save(a, f"pairs_isospin_{tag}", lambda ax: panels.isospin_correlation(ax, recs))
 
 
-# =============================================================================
-# config
-# =============================================================================
-def plot_config(a):
+def case_runs(a, runs, case, density=None):
+    """Latest run of a case at each density."""
+    return [r for r in select(runs, populations=a.populations, density=density, three_body="any", wavefunction_kind="any")
+            if record_case(r) == case]
+
+
+def plot_config(a, runs, case):
     """Snapshot of one walker (or GIF with --animate), from --npz or the latest matching run."""
+    density = a.density or 0.16
     if a.npz:
         data = np.load(a.npz)
-        title = pathlib.Path(a.npz).stem
+        title = name = pathlib.Path(a.npz).stem
     else:
-        recs = [r for r in select(load(a.results), model=a.model, populations=a.populations, density=a.density,
-                              three_body=a.three_body, wavefunction_kind=a.wavefunction)
-                if r.get("configs")]
+        recs = [r for r in case_runs(a, runs, case, density) if has_configs(r)]
         if not recs:
-            raise SystemExit("no record with saved configurations for these settings")
+            print(f"{case}, density {density}: no saved configurations")
+            return
         data = configs(recs[-1])
-        title = f"NV2-{a.model}, rho = {a.density} fm$^{{-3}}$, N = {len(data['t'])}"
-    name = (pathlib.Path(a.npz).stem if a.npz
-            else f"{a.model}_rho{a.density:.3f}_{''.join(map(str, a.populations))}") + f"_w{a.walker}"
+        name = run_name(case, density, a.populations)
+        title = f"{case}, {lab.rho(density)} {lab.DENSITY_UNIT}, $N$ = {len(data['t'])}"
+    name += f"_w{a.walker}"
     L, t = float(data["L"]), np.asarray(data["t"])
 
     if not a.animate:
         fig = plt.figure(figsize=(7, 7))
         ax = fig.add_subplot(projection="3d")
         draw_walker(ax, data["r"][a.walker], data["spin"][a.walker], t, L, images=a.images, spins=not a.no_spins)
-        ax.set_title(f"{title}\nwalker {a.walker}" + (" (with periodic images)" if a.images else ""), fontsize=10)
+        if a.titles:
+            ax.set_title(f"{title}\nwalker {a.walker}", fontsize=10)
         ax.legend(loc="upper left", fontsize=8)
-        save(fig, f"config_{name}" + ("_images" if a.images else ""))
+        write(a, fig, f"config_{name}" + ("_images" if a.images else ""))
         return
 
     traj_r, traj_s = data["traj_r"][:, a.walker], data["traj_spin"][:, a.walker]  # (frames, N, 3)
@@ -191,52 +151,55 @@ def plot_config(a):
         ax.set_title(f"{title}\nwalker {a.walker}, measurement {n + 1}/{len(traj_r)}", fontsize=10)
 
     anim = FuncAnimation(fig, frame, frames=len(traj_r))
-    FIG.mkdir(parents=True, exist_ok=True)
-    path = FIG / f"trajectory_{name}{'_images' if a.images else ''}.gif"
+    FIGURES.mkdir(parents=True, exist_ok=True)
+    path = FIGURES / f"trajectory_{name}{'_images' if a.images else ''}.gif"
     anim.save(path, writer=PillowWriter(fps=a.fps))
-    print(f"saved {path}")
-
-
-def save(fig, name):
-    FIG.mkdir(parents=True, exist_ok=True)
-    path = FIG / f"{name}.{FORMAT[0]}"
-    fig.savefig(path, dpi=200, bbox_inches="tight")
     print(f"saved {path}")
 
 
 def main():
     p = argparse.ArgumentParser()
-    sub = p.add_subparsers(dest="mode", required=True)
-
-    e = sub.add_parser("energy")
-    e.add_argument("--results", default="results/vmc_*.jsonl")
-    e.add_argument("--models", nargs="+", default=["Ib"])
-    e.add_argument("--density", type=float, default=0.16, help="density of the channel bar chart")
-    pops_arg(e)
-
-    q = sub.add_parser("pairs")
-    q.add_argument("--results", default="results/vmc_*.jsonl")
-    q.add_argument("--model", default="Ib")
-    q.add_argument("--densities", nargs="+", type=float, default=[0.04, 0.16])
-    pops_arg(q)
-
-    c = sub.add_parser("config")
-    c.add_argument("--results", default="results/vmc_*.jsonl")
-    c.add_argument("--npz", default=None, help="a configs/*.npz file directly, instead of model/density")
-    c.add_argument("--model", default="Ib")
-    c.add_argument("--density", type=float, default=0.16)
-    c.add_argument("--walker", type=int, default=0, help="walker index (for --animate: one of the tracked ones)")
-    c.add_argument("--images", action="store_true", help="draw the 26 neighbouring periodic copies")
-    c.add_argument("--no-spins", action="store_true")
-    c.add_argument("--animate", action="store_true", help="GIF of the walker's trajectory")
-    c.add_argument("--fps", type=int, default=4)
-    pops_arg(c)
-
-    for sp in (e, q, c):
-        sp.add_argument("--format", default="pdf", choices=("pdf", "png", "svg"))
+    p.add_argument("mode", choices=("eos", "star", "energy", "pairs", "config", "all"))
+    p.add_argument("--results", default=ALL_DATA)
+    p.add_argument("--cases", nargs="+", default=None, help="e.g. Ib Ib+Ibs Ib+Ibs_LS; default all")
+    p.add_argument("--density", type=float, default=None,
+                   help="energy: density of the channel plot (default: lowest, ~rho0, highest); config: default 0.16")
+    p.add_argument("--densities", nargs="+", type=float, default=None, help="pairs: only these")
+    p.add_argument("--populations", nargs=4, type=int, default=list(PNM), metavar=("NU", "ND", "PU", "PD"),
+                   help="pairs, config: other than neutron matter")
+    p.add_argument("--bootstrap", type=int, default=20, help="star: samples of the statistical band")
+    p.add_argument("--fs-correct", action="store_true", help="fit the finite-size corrected energies")
+    p.add_argument("--npz", default=None, help="config: a configuration file directly")
+    p.add_argument("--walker", type=int, default=0, help="config: walker index (--animate: one of the tracked ones)")
+    p.add_argument("--images", action="store_true", help="config: draw the 26 neighbouring periodic copies")
+    p.add_argument("--no-spins", action="store_true")
+    p.add_argument("--animate", action="store_true", help="config: GIF of the walker's trajectory")
+    p.add_argument("--fps", type=int, default=4)
+    p.add_argument("--titles", action="store_true", help="keep the titles of the plots")
+    p.add_argument("--format", default="pdf", choices=("pdf", "png", "svg"))
     a = p.parse_args()
-    FORMAT[0] = a.format
-    {"energy": plot_energy, "pairs": plot_pairs, "config": plot_config}[a.mode](a)
+
+    if a.mode == "config" and a.npz:
+        plot_config(a, [], None)
+        return
+    runs = load(a.results)
+    cases = a.cases or sorted({record_case(r) for r in runs if r["populations"] == a.populations})
+    if a.mode in ("eos", "star", "energy", "all"):
+        n_boot = a.bootstrap if a.mode in ("star", "all") else 0
+        variants = make_variants(runs, a.cases, a.fs_correct, n_boot)
+        colors = [f"C{k}" for k in range(len(variants))]
+        together = [(variants, colors, "_vs_".join(a.cases) if a.cases else "all")]
+        if a.mode == "all" and len(variants) > 1:
+            together += [([v], [c], v.case) for v, c in zip(variants, colors)]
+        for mode, plot in (("eos", plot_eos), ("star", plot_star), ("energy", plot_energy)):
+            if a.mode in (mode, "all"):
+                for group in together:
+                    plot(a, *group)
+    for case in cases:
+        if a.mode in ("pairs", "all"):
+            plot_pairs(a, runs, case)
+        if a.mode == "config":
+            plot_config(a, runs, case)
 
 
 if __name__ == "__main__":
