@@ -178,6 +178,7 @@ def main():
         raise SystemExit("nothing to plot")
     ax[0].set(xlabel=lab.DENSITY, ylabel=lab.ENERGY)
     ax[1].set(xlabel=lab.ENERGY_DENSITY, ylabel=lab.PRESSURE, xscale="log", yscale="log")
+    ax[1].xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())  # the labels would overlap
     ax[2].axhline(2.0, color="gray", ls=":", lw=1)
     ax[2].set(xlabel=lab.RADIUS, ylabel=lab.MASS, xlim=(8, 16), ylim=(0, 2.8))
     name = a.out or f"neutron_star_{'_vs_'.join(cases)}{'_beta' if a.beta else ''}"

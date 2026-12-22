@@ -147,7 +147,7 @@ def mass_radius(ax, variants, colors, benchmark=True):
         ax.plot([], [], color="gray", lw=1, ls="--", label="AFDMC fit, same model")
     ax.axhline(2.0, color="gray", ls=":", lw=1)
     ax.set(xlabel=lab.RADIUS, ylabel=lab.MASS, xlim=(8, 16), ylim=(0, 2.8), title="mass-radius")
-    legend(ax)
+    legend(ax, 7.5, loc="lower left", frameon=False)
 
 
 def mass_density(ax, variants, colors):
@@ -160,9 +160,9 @@ def mass_density(ax, variants, colors):
         if np.isfinite(v.star["rho_cap"]):
             ax.axvline(v.star["rho_cap"], color=c, ls="--", lw=0.8)
     ax.set(xlabel=lab.CENTRAL_DENSITY, ylabel=lab.MASS, xscale="log", title="mass vs central density")
-    ax.text(0.02, 0.95, "dotted: largest computed density\ndashed: start of $c_s^2 = 1$ continuation",
-            transform=ax.transAxes, fontsize=7, va="top")
-    legend(ax)
+    ax.plot([], [], color="gray", ls=":", lw=1, label="largest computed density")
+    ax.plot([], [], color="gray", ls="--", lw=0.8, label="start of $c_s^2 = 1$ continuation")
+    legend(ax, 7, loc="lower right")
 
 
 def tidal(ax, variants, colors):
