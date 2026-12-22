@@ -187,7 +187,7 @@ def main():
     if a.mode in ("eos", "star", "energy", "all"):
         n_boot = a.bootstrap if a.mode in ("star", "all") else 0
         variants = make_variants(runs, a.cases, a.fs_correct, n_boot)
-        colors = [f"C{k}" for k in range(len(variants))]
+        colors = [v.color for v in variants]
         together = [(variants, colors, "_vs_".join(a.cases) if a.cases else "all")]
         if a.mode == "all" and len(variants) > 1:
             together += [([v], [c], v.case) for v, c in zip(variants, colors)]

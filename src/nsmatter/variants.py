@@ -87,6 +87,7 @@ def make_variants(runs, cases=None, fs_correct=False, n_boot=0, seed=0, crust=Tr
     keys = sorted({(r["model"], r.get("three_body"), wavefunction(r)) for r in runs
                    if tuple(r["populations"]) == PNM and not r.get("static_only")},
                   key=lambda k: (MODEL_ORDER.get(k[0], 9), k[1] is not None, k[2] != "basic"))
+    colors = {k: f"C{n}" for n, k in enumerate(keys)}  # a case keeps its colour also when drawn alone
     if cases:
         found = {case_name(*k) for k in keys}
         if set(cases) - found:
@@ -95,7 +96,10 @@ def make_variants(runs, cases=None, fs_correct=False, n_boot=0, seed=0, crust=Tr
     if not keys:
         raise SystemExit("no pure neutron matter runs found")
     rng = np.random.default_rng(seed)
-    return [Variant(runs, *k, fs_correct, n_boot, rng, crust) for k in keys]
+    variants = [Variant(runs, *k, fs_correct, n_boot, rng, crust) for k in keys]
+    for v, k in zip(variants, keys):
+        v.color = colors[k]
+    return variants
 
 
 def afdmc_star(variant):

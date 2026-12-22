@@ -571,7 +571,7 @@ def main():
     print("fitting and solving TOV for every case ...", flush=True)
     variants = make_variants(runs, args.cases, args.fs_correct, 0 if args.only == "checks" else args.bootstrap,
                              args.seed, not args.no_crust)
-    colors = [f"C{k}" for k in range(len(variants))]
+    colors = [v.color for v in variants]
     saved = []
 
     if args.only != "checks":
