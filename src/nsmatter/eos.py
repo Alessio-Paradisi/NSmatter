@@ -47,6 +47,7 @@ class PNMFit:
 
     @staticmethod
     def form(rho, a, alpha, b, beta, rho0=RHO0):
+        """E/N only, flat arguments for curve_fit."""
         u = rho / rho0
         return a * u**alpha + b * u**beta
 
@@ -75,6 +76,7 @@ class SNMFit:
 
     @staticmethod
     def form(rho, E0, K, Q, rho0=RHO0):
+        """E/N only, flat arguments for curve_fit."""
         x = (rho / rho0 - 1) / 3
         return E0 + K / 2 * x**2 + Q / 6 * x**3
 

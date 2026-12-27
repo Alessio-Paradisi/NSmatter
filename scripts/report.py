@@ -74,10 +74,12 @@ A4 = (11.7, 8.3)  # landscape, in
 
 
 def generated():
+    """Footer line: date and code commit."""
     return f"generated {datetime.date.today():%Y-%m-%d}, code {code_version() or '?'}"
 
 
 def finish(pdf, fig, title=None):
+    """Title, tight_layout, save the page, close the figure."""
     if title:
         fig.suptitle(title, fontsize=12)
     fig.tight_layout()
@@ -89,6 +91,7 @@ def finish(pdf, fig, title=None):
 # physics
 # =============================================================================
 def page_overview(pdf, variants, args):
+    """Settings and the table of all runs (E/N, T, V, 3N), flags marked."""
     fig = plt.figure(figsize=A4)
     fig.text(0.05, 0.94, "VMC neutron matter with the Norfolk (NV2 / NV2+3) interactions", fontsize=16, weight="bold")
     fig.text(0.95, 0.94, generated(), fontsize=8.5, ha="right")
@@ -120,6 +123,7 @@ def page_overview(pdf, variants, args):
 
 
 def page_eos(pdf, variants, colors):
+    """E/N with fit and benchmarks; P(rho) and c_s^2(rho) of the fit."""
     fig = plt.figure(figsize=A4)
     gs = fig.add_gridspec(2, 2, width_ratios=[1.25, 1])
     panels.energy(fig.add_subplot(gs[:, 0]), variants, colors)
@@ -129,6 +133,7 @@ def page_eos(pdf, variants, colors):
 
 
 def page_decomposition(pdf, variants, colors):
+    """One NV2 model: T, V and operator groups vs rho, table at rho0."""
     fig = plt.figure(figsize=A4)
     gs = fig.add_gridspec(2, 2, height_ratios=[1.25, 1])
     ax = [fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1]), fig.add_subplot(gs[1, :])]
@@ -155,6 +160,7 @@ def page_decomposition(pdf, variants, colors):
 
 
 def page_channels(pdf, variants, colors):
+    """One NV2 model: every channel at the lowest, ~rho0 and highest density."""
     picks = panels.channel_densities(variants)
     if not picks:
         return
@@ -171,6 +177,7 @@ def page_channels(pdf, variants, colors):
 
 
 def page_structure(pdf, variant):
+    """One case: g(r) and C_sigma(r) at all densities, vs r and vs k_F r."""
     recs = [r for r in variant.recs if "structure" in r]
     if not recs:
         return
@@ -182,6 +189,7 @@ def page_structure(pdf, variant):
 
 
 def page_star(pdf, variants, colors, crust):
+    """M(R) with bootstrap band, M(rho_c), Lambda(M), table of M_max, R_1.4, Lambda_1.4."""
     fig, ax = plt.subplots(2, 2, figsize=A4)
     panels.mass_radius(ax[0, 0], variants, colors)
     panels.mass_density(ax[0, 1], variants, colors)
@@ -226,6 +234,7 @@ def mb_text(c, d):
 
 
 def page_systematics(pdf, variants, colors):
+    """NV2+3 only: bands of the models (page 1) and the error budget tables (page 2)."""
     rows, combined = error_budget(variants)
     if not rows:
         return
@@ -309,6 +318,7 @@ def page_systematics(pdf, variants, colors):
 
 
 def write_physics(out, variants, colors, args):
+    """report.pdf: overview, EOS, per-model decomposition, structure, stars, uncertainties."""
     with PdfPages(out) as pdf:
         page_overview(pdf, variants, args)
         page_eos(pdf, variants, colors)
@@ -377,12 +387,14 @@ def analyse(rec):
 
 
 def label(rec):
+    """Run name for titles and tables, e.g. NV2-Ib+3-Ib* LS  rho = 0.160  N = 7+7."""
     tb = f"+3-{rec['three_body']}" if rec.get("three_body") else ""
     ls = " LS" if wavefunction(rec) == "LS" else ""
     return f"NV2-{rec['model']}{tb}{ls}  rho = {rec['density']:.3f}  N = {'+'.join(str(n) for n in rec['populations'] if n)}"
 
 
 def run_page(pdf, rec, a, note=""):
+    """Checks of one run (a = analyse(rec)[0]): optimization, series with tau_int, variance, acceptances, S^2."""
     fig, ax = plt.subplots(2, 2, figsize=A4)
     h = a["history"]
     ax[0, 0].plot(h, lw=1, color="C0")
@@ -436,10 +448,12 @@ def run_page(pdf, rec, a, note=""):
 
 
 def number(x, fmt):
+    """NaN printed as "-" in the tables."""
     return format(x, fmt) if np.isfinite(x) else "-"
 
 
 def summary_page(pdf, rows):
+    """One line per run with E/N, naive and corrected error, tau_int, drift, flags; rows = [(rec, analyse(rec)[0])]."""
     fig = plt.figure(figsize=A4)
     n = sum("series" in a for _, a in rows)
     fig.text(0.5, 0.95, "Checks of the VMC runs (flags: see the docstring of scripts/report.py)", fontsize=12, ha="center")
@@ -471,6 +485,7 @@ def page_convergence(pdf, runs, checks):
 
 
 def page_snapshots(pdf, variant):
+    """Walker 0 at the lowest density and near rho0 (needs the configs)."""
     recs = [r for r in variant.recs if has_configs(r)]
     if not recs:
         return
@@ -488,6 +503,7 @@ def page_snapshots(pdf, variant):
 
 
 def write_checks(out, runs, variants, colors, checks, rows):
+    """quality.pdf: summary, fit residuals, convergence, one page per run, snapshots."""
     with PdfPages(out) as pdf:
         summary_page(pdf, rows)
         if any(v.fit is not None for v in variants):
@@ -554,6 +570,7 @@ def write_summary(name, variants, rows, combined, crust):
 
 
 def main():
+    """Parse, build the variants, write the requested report(s) and the summary files."""
     p = argparse.ArgumentParser()
     p.add_argument("--results", default=ALL_DATA)
     p.add_argument("--cases", nargs="+", default=None, help="e.g. Ib+Ibs Ib+Ibs_LS; default all")

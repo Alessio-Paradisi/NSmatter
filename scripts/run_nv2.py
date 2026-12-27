@@ -86,6 +86,7 @@ from nsmatter.wavefunctions.slater import free_gas_energy, free_gas_energy_infin
 
 
 def parse_args():
+    """Options; --model, --density and the populations define the point."""
     p = argparse.ArgumentParser()
     p.add_argument("--model", default="Ib", help="Ia, Ib, IIa, IIb (or a, b, at, bt)")
     p.add_argument("--n-up", type=int, default=7)

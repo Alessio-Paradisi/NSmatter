@@ -89,6 +89,7 @@ def star_from_fits(pnm, snm, beta, cap=True, crust=True):
 
 
 def main():
+    """Fit, solve, bootstrap each model; write the plots, the JSON summary and the table."""
     p = argparse.ArgumentParser()
     p.add_argument("--results", default=ALL_DATA)
     p.add_argument("--models", nargs="+", default=["Ia", "Ib", "IIa", "IIb"])
