@@ -70,6 +70,7 @@ class System:
         return (self.n_up + self.p_up - self.n_down - self.p_down) / self.n_particles
 
     def describe(self) -> str:
+        """One-line summary for the logs."""
         return (
             f"N = {self.n_particles} (n_up {self.n_up}, n_down {self.n_down}, "
             f"p_up {self.p_up}, p_down {self.p_down}), rho = {self.density} fm^-3, "

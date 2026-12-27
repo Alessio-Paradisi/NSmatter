@@ -19,7 +19,7 @@ The potential (strong part; the electromagnetic part of AV18 is not included):
     O^{12..16}= T12, tau1z + tau2z, sigma.sigma T12, S12 T12, L.S T12
 with T12 = 3 tau1z tau2z - tau1.tau2.
 
-This module is setup code (NumPy/SciPy): it evaluates the radial functions on
+Setup code only (NumPy/SciPy): evaluates the radial functions on
 a grid, in MeV, with r in fm. All functions are returned as a dict keyed by
 the channel names used by the simulation:
     c, t (tau.tau), s (sigma.sigma), st, tn (S12), tnt (S12 tau.tau),

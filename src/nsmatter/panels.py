@@ -99,6 +99,7 @@ def residuals(ax, variants, colors):
 
 
 def _fit_curve(ax, variants, colors, key):
+    """thermodynamics()[key] of every fit, computed range and grey extrapolation beyond rho_max."""
     rmax = rho_max(variants)
     r = np.linspace(0.01, max(0.5, 1.3 * rmax), 300)
     for v, c in zip(variants, colors):
@@ -110,12 +111,14 @@ def _fit_curve(ax, variants, colors, key):
 
 
 def pressure(ax, variants, colors):
+    """P(rho) of the fits, log scale."""
     _fit_curve(ax, variants, colors, "P")
     ax.set(ylabel=lab.PRESSURE, yscale="log", title="pressure (fit)")
     legend(ax)
 
 
 def sound_speed(ax, variants, colors):
+    """c_s^2(rho) of the fits; red line: causal limit."""
     _fit_curve(ax, variants, colors, "cs2")
     ax.axhline(1, color="r", lw=0.8, ls=":")
     ax.set(ylabel=lab.SOUND_SPEED, ylim=(0, 1.3), title="speed of sound squared (fit)")
@@ -123,6 +126,7 @@ def sound_speed(ax, variants, colors):
 
 
 def legend(ax, fontsize=8, **kw):
+    """Legend only if something is labelled (avoids the matplotlib warning)."""
     if ax.get_legend_handles_labels()[0]:
         ax.legend(fontsize=fontsize, **kw)
 
@@ -292,6 +296,7 @@ def pair_distribution(ax, recs, scaled=False):
 
 
 def spin_correlation(ax, recs, scaled=False):
+    """<sigma_i.sigma_j>(r): -3 singlet, +1 triplet, 0 uncorrelated."""
     _pairs(ax, recs, "C_sigma", scaled)
     ax.axhline(0, color="k", lw=0.5)
     ax.axhline(-3, color="gray", lw=0.5, ls=":")

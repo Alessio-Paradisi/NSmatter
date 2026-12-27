@@ -55,6 +55,7 @@ def save(a, name, draw, size=SIZE):
 
 
 def write(a, fig, name):
+    """Save to results/figures/<name>.<format> and close."""
     FIGURES.mkdir(parents=True, exist_ok=True)
     path = FIGURES / f"{name}.{a.format}"
     fig.savefig(path, dpi=200, bbox_inches="tight")
@@ -63,6 +64,7 @@ def write(a, fig, name):
 
 
 def plot_eos(a, variants, colors, tag):
+    """eos_energy, eos_pressure, eos_sound_speed (the last two only with a fit)."""
     save(a, f"eos_energy_{tag}", lambda ax: panels.energy(ax, variants, colors), (5.6, 4.6))
     if any(v.fit is not None for v in variants):
         save(a, f"eos_pressure_{tag}", lambda ax: panels.pressure(ax, variants, colors))
@@ -70,6 +72,7 @@ def plot_eos(a, variants, colors, tag):
 
 
 def plot_star(a, variants, colors, tag):
+    """star_mass_radius, star_central_density, star_tidal."""
     if any(v.star is not None for v in variants):
         save(a, f"star_mass_radius_{tag}", lambda ax: panels.mass_radius(ax, variants, colors))
         save(a, f"star_central_density_{tag}", lambda ax: panels.mass_density(ax, variants, colors))
@@ -77,6 +80,7 @@ def plot_star(a, variants, colors, tag):
 
 
 def plot_energy(a, variants, colors, tag):
+    """energy_terms, energy_groups (few cases only), energy_channels at the chosen densities."""
     save(a, f"energy_terms_{tag}", lambda ax: panels.terms(ax, variants, colors), (5.6, 4.6))
     if len(variants) <= 2:  # operator groups x cases: unreadable with more
         save(a, f"energy_groups_{tag}", lambda ax: panels.groups(ax, variants), (5.6, 4.6))
@@ -90,6 +94,7 @@ def plot_energy(a, variants, colors, tag):
 
 
 def plot_pairs(a, runs, case):
+    """pairs_g and pairs_spin of one case, vs r and vs k_F r; pairs_isospin with protons."""
     recs = [r for r in case_runs(a, runs, case) if "structure" in r]
     if a.densities:
         recs = [r for r in recs if np.any(np.isclose(r["density"], a.densities))]
@@ -158,6 +163,7 @@ def plot_config(a, runs, case):
 
 
 def main():
+    """Parse, pick the cases, dispatch to the plot_* of the mode."""
     p = argparse.ArgumentParser()
     p.add_argument("mode", choices=("eos", "star", "energy", "pairs", "config", "all"))
     p.add_argument("--results", default=ALL_DATA)

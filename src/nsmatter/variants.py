@@ -49,6 +49,7 @@ class Variant:
                     continue
 
     def spread(self, key):
+        """Bootstrap std of a star quantity (NaN with < 2 samples)."""
         vals = [b[key] for b in self.boots if np.isfinite(b.get(key, np.nan))]
         return float(np.std(vals)) if len(vals) > 1 else np.nan
 

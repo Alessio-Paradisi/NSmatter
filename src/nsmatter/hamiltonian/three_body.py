@@ -84,6 +84,7 @@ def make_three_body_pnm(system: System, radial, couplings, r_max):
         return A.sum(axis=2), jnp.einsum("pqn,pqna->pqa", Z, rhat), C.sum(axis=2)
 
     def by_channel(log_psi, params, r, s, t):
+        """Local energy per 3N channel (c1, c3, Delta, D, E) in MeV; term() is their sum."""
         Abar, zbar, cbar = leg_sums(r)
         A_am, A_mb = Abar[i], jnp.swapaxes(Abar[:, j], 0, 1)  # (P, N, 3, 3): [a, m] and [m, b]
         z_am, z_mb = zbar[i], jnp.swapaxes(zbar[:, j], 0, 1)  # (P, N, 3)

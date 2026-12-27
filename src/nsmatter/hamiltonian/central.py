@@ -36,6 +36,7 @@ def make_central_potential(system: System, terms=TOY, tol=1e-10):
     i, j = jnp.asarray(i), jnp.asarray(j)
 
     def potential(r):
+        """Sum over pairs and periodic images, real."""
         d = minimum_image(r[i] - r[j], L)
         dd = d[:, None, :] + shifts[None, :, :]
         r2 = jnp.sum(dd**2, axis=-1)

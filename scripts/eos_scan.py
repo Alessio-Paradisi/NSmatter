@@ -4,7 +4,7 @@ Each point runs in its own process (clean memory, one crash does not stop the
 scan) and appends to the results file of its case, results/data/<case>.jsonl (e.g.
 Ib+Ibs.jsonl); its terminal output goes to results/logs/, its configurations to
 results/configs/. Points already in the results file are skipped, so an
-interrupted scan can simply be restarted with the same command.
+interrupted scan can be restarted with the same command.
 Options not listed below are passed on to run_nv2.py unchanged.
 
 Usage (from ~/projects/nsmatter, venv active):
@@ -45,6 +45,7 @@ def done_points(path):
 
 
 def main():
+    """Skip the points already in the results file, run the rest one subprocess each."""
     p = argparse.ArgumentParser()
     p.add_argument("--models", nargs="+", default=["Ia", "Ib", "IIa", "IIb"])
     p.add_argument("--densities", nargs="+", type=float, default=[0.04, 0.08, 0.12, 0.16, 0.20, 0.24])
